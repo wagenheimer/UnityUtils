@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.35.1] - 2026-11-28
+
+### Changed
+- chore: re-slot menu and move Debug Log under Unity Utils
+
 ## [Unreleased]
 
 ### Changed
