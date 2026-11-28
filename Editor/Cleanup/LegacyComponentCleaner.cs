@@ -78,7 +78,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
         #region Menu Items
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Legacy Components/Resave All Scenes (Upgrade Serialization)", priority = 30)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Legacy Components/Resave All Scenes (Upgrade Serialization)", priority = 61)]
         public static void ResaveAllScenes()
         {
             if (!EditorUtility.DisplayDialog("Resave All Scenes",
@@ -93,7 +93,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Resave All Scenes", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Legacy Components/Resave All Prefabs (Upgrade Serialization)", priority = 31)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Legacy Components/Resave All Prefabs (Upgrade Serialization)", priority = 62)]
         public static void ResaveAllPrefabs()
         {
             if (!EditorUtility.DisplayDialog("Resave All Prefabs",
@@ -108,7 +108,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Resave All Prefabs", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Legacy Components/Resave All Scenes && Prefabs (Full Project Modernize)", priority = 32)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Legacy Components/Resave All Scenes && Prefabs (Full Project Modernize)", priority = 63)]
         public static void ResaveAllScenesAndPrefabs()
         {
             if (!EditorUtility.DisplayDialog("Full Project Modernize",
@@ -128,7 +128,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Project Modernize", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Legacy Components/Resave Legacy Plugin Importers (Upgrade .meta Serialization)", priority = 33)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Legacy Components/Resave Legacy Plugin Importers (Upgrade .meta Serialization)", priority = 64)]
         public static void ResaveAllLegacyPluginImporters()
         {
             if (!EditorUtility.DisplayDialog("Resave Legacy Plugin Importers",

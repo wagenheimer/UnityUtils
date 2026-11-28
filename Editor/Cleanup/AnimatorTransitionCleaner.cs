@@ -43,7 +43,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
         #region Menu Items
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Animator Controllers/Audit Invalid Animator Transitions", priority = 40)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Animator Controllers/Audit Invalid Animator Transitions", priority = 71)]
         public static void AuditInvalidTransitions()
         {
             var scan = ScanProject();
@@ -65,7 +65,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 "Check the Console for a full breakdown, or use 'Fix Invalid Animator Transitions' to resolve them.", "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Animator Controllers/Fix Invalid Transitions (Enable Exit Time)", priority = 41)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Animator Controllers/Fix Invalid Transitions (Enable Exit Time)", priority = 72)]
         public static void FixInvalidTransitionsEnableExitTime()
         {
             if (!EditorUtility.DisplayDialog("Fix Invalid Transitions",
@@ -80,7 +80,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Fix Invalid Transitions", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Animator Controllers/Remove Invalid Transitions (Delete Dead Transitions)", priority = 42)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Animator Controllers/Remove Invalid Transitions (Delete Dead Transitions)", priority = 73)]
         public static void FixInvalidTransitionsRemove()
         {
             if (!EditorUtility.DisplayDialog("Remove Invalid Transitions",

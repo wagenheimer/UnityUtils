@@ -16,13 +16,13 @@ namespace Wagenheimer.UnityUtils.Editor
     {
         private const string DefaultSettingsPath = "Assets/Resources/Wagenheimer/BootstrapSettings.asset";
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Run Diagnostic Checker...", priority = 120)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Run Diagnostic Checker...", priority = 151)]
         public static void RunDiagnosticChecker()
         {
             UnityUtilsHubWindow.Open(UnityUtilsHubWindow.Tab.Bootstrap);
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Create Settings Asset", priority = 121)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Create Settings Asset", priority = 152)]
         public static void CreateSettingsAsset()
         {
             var existing = FindSettings();
@@ -50,7 +50,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Create or Rebuild Bootstrap Scene", priority = 122)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Create or Rebuild Bootstrap Scene", priority = 153)]
         public static void CreateOrRebuildBootstrapScene()
         {
             var settings = RequireSettings();
@@ -95,7 +95,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Remove Persistent Prefabs From Active Scene", priority = 124)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Remove Persistent Prefabs From Active Scene", priority = 155)]
         public static void RemoveFromActiveScene()
         {
             var settings = RequireSettings();
@@ -129,7 +129,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Remove Persistent Prefabs From Other Scenes", priority = 123)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Bootstrap/Remove Persistent Prefabs From Other Scenes", priority = 154)]
         public static void RemoveFromOtherScenes()
         {
             var settings = RequireSettings();

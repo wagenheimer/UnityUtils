@@ -33,31 +33,31 @@ namespace Wagenheimer.UnityUtils.Editor
         private VisualElement _contentContainer;
         private Button[] _tabButtons;
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Dashboard...", priority = 0)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Dashboard...", priority = 31)]
         public static void OpenDashboard()
         {
             Open(Tab.Bootstrap);
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Open Project Cleanup...", priority = 140)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Open Project Cleanup...", priority = 171)]
         public static void OpenCleanup()
         {
             Open(Tab.Cleanup);
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Third-Party/Open Third-Party Slimmer...", priority = 146)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Third-Party/Open Third-Party Slimmer...", priority = 177)]
         public static void OpenThirdPartySlimmer()
         {
             Open(Tab.ThirdPartySlimmer);
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Optimization/Open Mobile Optimizer...", priority = 150)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Optimization/Open Mobile Optimizer...", priority = 181)]
         public static void OpenMobileOptimizer()
         {
             Open(Tab.MobileOptimizer);
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Pooling/Open Pooling Dashboard...", priority = 145)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Pooling/Open Pooling Dashboard...", priority = 176)]
         public static void OpenPooling()
         {
             Open(Tab.Pooling);

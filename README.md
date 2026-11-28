@@ -17,7 +17,7 @@ Includes a modern **UI Toolkit Dashboard**, an automated **Bootstrap Diagnostic 
   - **Diagnostic Checker (`BootstrapChecker`)**: Audits settings asset placement, scene presence on disk, Build Settings order (bootstrap must NOT be the first scene), and detects leaking prefabs in gameplay scenes with **One-Click Quick Fixes**.
 - **App file log + DEBUG button (`AppFileLog`)**:
   - Starts by itself and writes every Unity log line to `persistentDataPath/logs/game-log.txt` (previous run kept as `game-log-prev.txt`), so a device session can be read after a crash.
-  - Optional upload to the **AppDeployHub Forge**: create `Resources/Wagenheimer/AppLogSettings` (menu *Wagenheimer > Debug Log > Create Settings*), set the server URL and the upload key (`DeviceLogs__UploadKey` on the Forge). In Development Builds a small **DEBUG** button then opens a panel with *Send log to Forge* and *Auto-send when an error happens*. The Forge stores the file and raises a notification with a link.
+  - Optional upload to the **AppDeployHub Forge**: create `Resources/Wagenheimer/AppLogSettings` (menu *Tools > Wagenheimer > Unity Utils > Debug Log > Create Settings Asset*), set the server URL and the upload key (`DeviceLogs__UploadKey` on the Forge). In Development Builds a small **DEBUG** button then opens a panel with *Send log to Forge* and *Auto-send when an error happens*. The Forge stores the file and raises a notification with a link.
   - **AppMemoryGuard**: logs a memory summary every 30 s in development builds and, on the OS low-memory warning, logs the numbers and unloads unused assets.
   - Store builds are untouched: the button and upload are off unless `allowInReleaseBuilds` is ticked.
 - **Toast and BusyOverlay**: code-built UI, no prefab. Toast.Show(message) is a non-blocking bottom message; BusyOverlay.Show(text) / BusyOverlay.Hide() dims the screen with animated dots and blocks taps (self-hides after 70 s).
@@ -169,23 +169,24 @@ The runtime overlay is toggled with `F8` (configurable) and can be created manua
 
 All commands are grouped under **`Tools > Wagenheimer > Unity Utils`**:
 
-| Menu Command | Shortcut / Priority | Description |
-|---|---|---|
-| **Dashboard...** | Priority 100 | Opens the unified UI Toolkit dashboard. |
-| **Bootstrap > Run Diagnostic Checker...** | Priority 120 | Opens the dashboard directly to the Bootstrap tab. |
-| **Bootstrap > Create Settings Asset** | Priority 121 | Creates a default `BootstrapSettings.asset` in `Resources/Wagenheimer/`. |
-| **Bootstrap > Create or Rebuild Bootstrap Scene** | Priority 122 | Generates/repopulates the bootstrap scene with configured persistent prefabs. |
-| **Bootstrap > Remove Persistent Prefabs from Other Scenes** | Priority 123 | Scans all non-bootstrap scenes and strips duplicated persistent singletons. |
-| **Bootstrap > Remove Persistent Prefabs from Active Scene** | Priority 124 | Strips persistent singletons from the currently open scene. |
-| **Cleanup > Open Project Cleanup...** | Priority 140 | Opens the Project Cleanup Suite in the dashboard. |
-| **Third-Party > Open Third-Party Slimmer...** | Priority 146 | Opens the Third-Party Asset Slimmer dashboard tab. |
-| **Optimization > Open Mobile Optimizer...** | Priority 150 | Opens the Mobile Optimizer dashboard tab. |
-| **Android > App Bundle Size Warning > Disable** | Priority 160 | Disables Unity's AAB size warning. |
-| **Android > App Bundle Size Warning > Enable** | Priority 161 | Enables Unity's AAB size warning. |
-| **Android > App Bundle Size Warning > Toggle** | Priority 162 | Toggles the AAB size warning state (shows checkmark). |
-| **Android > App Bundle Size Warning > Log Status** | Priority 163 | Prints current AAB threshold and status to the Console. |
-| **About Unity Utils...** | Priority 190 | Opens the About tab. |
-| **Check for Updates...** | Priority 200 | Opens PackageHub to check for new releases. |
+| Menu Command | Description |
+|---|---|
+| **Dashboard...** | Opens the unified UI Toolkit dashboard. |
+| **Bootstrap > Run Diagnostic Checker...** | Opens the dashboard directly to the Bootstrap tab. |
+| **Bootstrap > Create Settings Asset** | Creates a default `BootstrapSettings.asset` in `Resources/Wagenheimer/`. |
+| **Bootstrap > Create or Rebuild Bootstrap Scene** | Generates/repopulates the bootstrap scene with configured persistent prefabs. |
+| **Bootstrap > Remove Persistent Prefabs from Other Scenes** | Scans all non-bootstrap scenes and strips duplicated persistent singletons. |
+| **Bootstrap > Remove Persistent Prefabs from Active Scene** | Strips persistent singletons from the currently open scene. |
+| **Debug Log > Create Settings Asset** | Creates `Resources/Wagenheimer/AppLogSettings.asset` (log upload to the AppDeployHub Forge). |
+| **Cleanup > Open Project Cleanup...** | Opens the Project Cleanup Suite in the dashboard. |
+| **Third-Party > Open Third-Party Slimmer...** | Opens the Third-Party Asset Slimmer dashboard tab. |
+| **Optimization > Open Mobile Optimizer...** | Opens the Mobile Optimizer dashboard tab. |
+| **Android > App Bundle Size Warning > Disable** | Disables Unity's AAB size warning. |
+| **Android > App Bundle Size Warning > Enable** | Enables Unity's AAB size warning. |
+| **Android > App Bundle Size Warning > Toggle** | Toggles the AAB size warning state (shows checkmark). |
+| **Android > App Bundle Size Warning > Log Status** | Prints current AAB threshold and status to the Console. |
+| **About Unity Utils...** | Opens the About tab. |
+| **Check for Updates...** | Opens PackageHub to check for new releases. |
 
 ---
 

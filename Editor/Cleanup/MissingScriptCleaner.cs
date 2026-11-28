@@ -35,7 +35,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
         #region Menu Items
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Missing Scripts/Remove Missing Scripts (Active Scene Only)", priority = 20)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Missing Scripts/Remove Missing Scripts (Active Scene Only)", priority = 51)]
         public static void RunOnActiveScene()
         {
             var scene = EditorSceneManager.GetActiveScene();
@@ -52,7 +52,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Missing Scripts", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Missing Scripts/Remove Missing Scripts (All Scenes)", priority = 21)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Missing Scripts/Remove Missing Scripts (All Scenes)", priority = 52)]
         public static void RunOnAllScenes()
         {
             if (!EditorUtility.DisplayDialog("Remove Missing Scripts (All Scenes)",
@@ -66,7 +66,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Missing Scripts", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Missing Scripts/Remove Missing Scripts (All Prefabs)", priority = 22)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Missing Scripts/Remove Missing Scripts (All Prefabs)", priority = 53)]
         public static void RunOnAllPrefabs()
         {
             if (!EditorUtility.DisplayDialog("Remove Missing Scripts (All Prefabs)",
@@ -80,7 +80,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Missing Scripts", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Missing Scripts/Remove Missing Scripts (All Scenes && Prefabs)", priority = 23)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Missing Scripts/Remove Missing Scripts (All Scenes && Prefabs)", priority = 54)]
         public static void RunOnAllScenesAndPrefabs()
         {
             if (!EditorUtility.DisplayDialog("Remove Missing Scripts",

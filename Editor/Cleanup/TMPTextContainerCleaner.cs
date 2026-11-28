@@ -33,7 +33,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
         #region Menu Items
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/TextMesh Pro/Remove Obsolete TMP TextContainer (Active Scene Only)", priority = 52)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/TextMesh Pro/Remove Obsolete TMP TextContainer (Active Scene Only)", priority = 83)]
         public static void RunOnActiveScene()
         {
             var scene = EditorSceneManager.GetActiveScene();
@@ -50,7 +50,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Obsolete TMP TextContainer", message, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/TextMesh Pro/Remove Obsolete TMP TextContainer (All Scenes && Prefabs)", priority = 53)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/TextMesh Pro/Remove Obsolete TMP TextContainer (All Scenes && Prefabs)", priority = 84)]
         public static void RunOnProjectMenuItem()
         {
             if (!EditorUtility.DisplayDialog("Remove Obsolete TMP TextContainer",

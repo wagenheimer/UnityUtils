@@ -9,7 +9,7 @@ namespace Wagenheimer.UnityUtils.Editor
     {
         private const string AssetPath = "Assets/Resources/" + AppLogSettings.ResourcePath + ".asset";
 
-        [MenuItem("Wagenheimer/Debug Log/Create Settings")]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Debug Log/Create Settings Asset", priority = 165)]
         public static void CreateSettings()
         {
             var existing = AssetDatabase.LoadAssetAtPath<AppLogSettings>(AssetPath);

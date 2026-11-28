@@ -44,7 +44,7 @@ namespace Wagenheimer.UnityUtils.Editor
 #if WAGENHEIMER_UNITYUTILS_IAP
         #region Menu Items
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/In-App Purchasing/Remove Unused IAPButton Components (Active Scene Only)", priority = 60)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/In-App Purchasing/Remove Unused IAPButton Components (Active Scene Only)", priority = 91)]
         public static void RunOnActiveScene()
         {
             var scene = EditorSceneManager.GetActiveScene();
@@ -61,7 +61,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Unused IAPButton Components", message, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/In-App Purchasing/Remove Unused IAPButton Components (All Scenes && Prefabs)", priority = 61)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/In-App Purchasing/Remove Unused IAPButton Components (All Scenes && Prefabs)", priority = 92)]
         public static void RunOnProjectMenuItem()
         {
             if (!EditorUtility.DisplayDialog("Remove Unused IAPButton Components",

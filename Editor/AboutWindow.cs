@@ -22,7 +22,7 @@ namespace Wagenheimer.UnityUtils.Editor
         bool _stylesBuilt;
         GUIStyle _titleStyle, _subtitleStyle, _sectionStyle;
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/About Unity Utils...", priority = 190)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/About Unity Utils...", priority = 221)]
         static void ShowAbout() => UnityUtilsHubWindow.Open(UnityUtilsHubWindow.Tab.About);
 
         private void OnEnable()

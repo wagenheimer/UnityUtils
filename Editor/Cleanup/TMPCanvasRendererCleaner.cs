@@ -38,7 +38,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
         #region Menu Items
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/TextMesh Pro/Remove Redundant TMP CanvasRenderer (Active Scene Only)", priority = 50)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/TextMesh Pro/Remove Redundant TMP CanvasRenderer (Active Scene Only)", priority = 81)]
         public static void RunOnActiveScene()
         {
             var scene = EditorSceneManager.GetActiveScene();
@@ -55,7 +55,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Redundant TMP CanvasRenderer", message, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/TextMesh Pro/Remove Redundant TMP CanvasRenderer (All Scenes && Prefabs)", priority = 51)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/TextMesh Pro/Remove Redundant TMP CanvasRenderer (All Scenes && Prefabs)", priority = 82)]
         public static void RunOnProjectMenuItem()
         {
             if (!EditorUtility.DisplayDialog("Remove Redundant TMP CanvasRenderer",

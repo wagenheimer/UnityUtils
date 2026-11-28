@@ -28,7 +28,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
         #region Menu Items
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove Duplicate Audio Listeners (Active Scene Only)", priority = 10)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove Duplicate Audio Listeners (Active Scene Only)", priority = 41)]
         public static void RemoveDuplicateAudioListenersInActiveScene()
         {
             var preferredPrefabPath = GetPreferredPrefabPath();
@@ -46,7 +46,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Duplicate Audio Listeners", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove Duplicate Audio Listeners (All Scenes)", priority = 11)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove Duplicate Audio Listeners (All Scenes)", priority = 42)]
         public static void RemoveDuplicatesInAllScenes()
         {
             if (!EditorUtility.DisplayDialog("Remove Duplicate Audio Listeners (All Scenes)",
@@ -60,7 +60,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Duplicate Audio Listeners", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove Duplicate Audio Listeners (All Prefabs)", priority = 12)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove Duplicate Audio Listeners (All Prefabs)", priority = 43)]
         public static void RemoveDuplicatesInAllPrefabs()
         {
             if (!EditorUtility.DisplayDialog("Remove Duplicate Audio Listeners (All Prefabs)",
@@ -74,7 +74,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Duplicate Audio Listeners", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove Duplicate Audio Listeners (All Scenes && Prefabs)", priority = 13)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove Duplicate Audio Listeners (All Scenes && Prefabs)", priority = 44)]
         public static void RemoveDuplicatesInAllScenesAndPrefabs()
         {
             if (!EditorUtility.DisplayDialog("Remove Duplicate Audio Listeners",
@@ -91,7 +91,7 @@ namespace Wagenheimer.UnityUtils.Editor
             EditorUtility.DisplayDialog("Remove Duplicate Audio Listeners", msg, "OK");
         }
 
-        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove ALL Audio Listeners From Non-Bootstrap Scenes", priority = 14)]
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Audio Listeners/Remove ALL Audio Listeners From Non-Bootstrap Scenes", priority = 45)]
         public static void RemoveAllNonBootstrapListeners()
         {
             var settings = BootstrapSceneTools.FindSettings();

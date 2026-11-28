@@ -2,6 +2,12 @@ name: UnityUtils
 
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- menu: the package's items now sit on a fixed alphabetical slot under **Tools ▸ Wagenheimer** (Package Hub first, Check for Updates last); internal order unchanged
+- *Debug Log ▸ Create Settings* moved from a separate top-level **Wagenheimer** menu to **Tools ▸ Wagenheimer ▸ Unity Utils ▸ Debug Log ▸ Create Settings Asset**
+
 ## [1.35.0] - 2026-11-15
 
 ### Added
