@@ -15,11 +15,18 @@ name: UnityUtils
 ## [Unreleased]
 
 ### Added
+- bootstrap: **custom inspector for BootstrapSettings** — health summary, runtime-loading status, scene picker (writes the scene name), Build Settings position and order, per-prefab status chips (in scene, duplicate, missing scripts, AudioListener/Camera/EventSystem/Canvas), quick-check issues with Fix buttons and *Fix Everything*
+- bootstrap: dashboard tab redesigned — Setup overview, persistent prefab table with Ping/Edit, diagnostics grouped by category with Show and named fix buttons, *Show passed* toggle, *Fix Everything* (previews the fixes, *Apply all* or *Safe only*, re-checks between passes)
+- bootstrap: new checks — several settings assets, settings in a Resources path the loader never asks for, scenes sharing the bootstrap name, prefabs listed but not in the bootstrap scene (fix: **Add Missing Prefabs**, keeps the scene's own edits), prefabs in the scene but not listed, duplicate entries, non-prefab entries, missing scripts in persistent prefabs, several AudioListeners/EventSystems, AudioListener not on the first entry (fix: move to top), persistent cameras; the leak scan now names the prefabs found in each scene
+- bootstrap: `BootstrapStatus` snapshot API (settings, scene, Build Settings, prefabs) shared by the inspector and the dashboard
 - cleanup / missing scripts: one row per GameObject with its hierarchy path, a **Select GO** button (opens the scene or prefab, selects, pings and frames the object) and the original script name (from the serialized class identifier, the .meta files in package cache and backups, or git history); objects whose missing script comes from a prefab point to that prefab
 - cleanup / unused textures: **Deep check** button per texture (reverse dependencies of every asset including packages, GUID in any text file, name in scripts and data files)
 - mobile optimizer: Read/Write enabled textures, uncompressed overrides, textures imported below their size (restore after an older 1024 pass), stereo SFX, Android Mono backend, ASTC missing from the Android texture formats
 
 ### Changed
+- bootstrap: editor tools now use the settings asset the runtime loader would load when several exist
+- bootstrap: *Create or Rebuild Bootstrap Scene* asks before recreating an existing scene (hand edits and overrides are lost)
+- bootstrap: a bootstrap scene missing from or disabled in Build Settings is now an error (builds start without persistent objects)
 - cleanup / unused textures: the scan now also uses Unity's dependency graph, every .meta file, Project Settings, data files (atlas/JSON/XML/CSV/plist/fnt) and USS `guid=` references; textures whose name matches a prefix the code builds at runtime (`"icon_" + id`) are flagged for review and left out of the bulk move
 - mobile optimizer: default max texture size is now **2048** (choices 1024/2048/4096; the old saved 1024 is reset once); sprites up to 1024 px use ASTC 4x4, larger sprites 6x6
 - menu: the package's items now sit on a fixed alphabetical slot under **Tools ▸ Wagenheimer** (Package Hub first, Check for Updates last); internal order unchanged

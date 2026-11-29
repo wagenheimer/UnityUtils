@@ -66,6 +66,11 @@ namespace Wagenheimer.UnityUtils.Editor
             }
 
             var scenePath = ScenePathFor(settings.BootstrapSceneName);
+            if (File.Exists(scenePath) && !EditorUtility.DisplayDialog("Rebuild Bootstrap Scene",
+                    $"'{scenePath}' already exists. Rebuilding recreates it from Persistent Prefabs only: objects added by hand and " +
+                    "prefab overrides made in that scene are lost.\n\nTo only add the prefabs it is missing, use 'Add Missing Prefabs' instead.",
+                    "Rebuild", "Cancel"))
+                return;
 
             var setup = EditorSceneManager.GetSceneManagerSetup();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -223,13 +228,60 @@ namespace Wagenheimer.UnityUtils.Editor
             return removedAny;
         }
 
+        /// <summary>
+        /// The settings asset the runtime loader would use: one at a Resources path BootstrapLoader asks
+        /// for (in its order) when there is one, otherwise the first asset found.
+        /// </summary>
         internal static BootstrapSettings FindSettings()
         {
-            var guids = AssetDatabase.FindAssets("t:BootstrapSettings");
-            if (guids.Length == 0)
+            var paths = AssetDatabase.FindAssets("t:BootstrapSettings").Select(AssetDatabase.GUIDToAssetPath).ToArray();
+            if (paths.Length == 0)
                 return null;
 
-            return AssetDatabase.LoadAssetAtPath<BootstrapSettings>(AssetDatabase.GUIDToAssetPath(guids[0]));
+            var chosen = BootstrapStatus.RuntimeResourcePaths
+                .Select(runtime => paths.FirstOrDefault(p => BootstrapStatus.RuntimePathOf(p) == runtime))
+                .FirstOrDefault(p => p != null) ?? paths[0];
+            return AssetDatabase.LoadAssetAtPath<BootstrapSettings>(chosen);
+        }
+
+        /// <summary>
+        /// Instantiates the persistent prefabs the bootstrap scene does not contain yet, keeping
+        /// everything already in it (unlike Create/Rebuild, which recreates the scene from the list).
+        /// </summary>
+        public static void AddMissingPrefabsToBootstrapScene()
+        {
+            var status = BootstrapStatus.Capture();
+            if (!status.SceneExists)
+            {
+                CreateOrRebuildBootstrapScene();
+                return;
+            }
+
+            var missing = status.MissingFromScene.ToList();
+            if (missing.Count == 0) return;
+
+            var scene = SceneManager.GetSceneByPath(status.ScenePath);
+            var wasOpen = scene.IsValid() && scene.isLoaded;
+            if (!wasOpen)
+                scene = EditorSceneManager.OpenScene(status.ScenePath, OpenSceneMode.Additive);
+
+            foreach (var info in missing)
+            {
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(info.Prefab, scene);
+                if (instance != null) Undo.RegisterCreatedObjectUndo(instance, "Add persistent prefab");
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            if (!wasOpen)
+                EditorSceneManager.CloseScene(scene, true);
+            Debug.Log($"[BootstrapSceneTools] Added {missing.Count} persistent prefab(s) to '{status.ScenePath}': {string.Join(", ", missing.Select(m => m.Prefab.name))}.");
+        }
+
+        internal static void EnsureFolder(string path)
+        {
+            if (!AssetDatabase.IsValidFolder(path))
+                CreateFolderRecursive(path);
         }
 
         private static BootstrapSettings RequireSettings()

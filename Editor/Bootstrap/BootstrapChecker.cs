@@ -25,6 +25,14 @@ namespace Wagenheimer.UnityUtils.Editor
         public string Category { get; set; }
         public bool CanFix { get; set; }
         public Action FixAction { get; set; }
+        /// <summary>Optional asset/object the row's "Show" button selects and pings.</summary>
+        public UnityEngine.Object PingTarget { get; set; }
+        /// <summary>Optional extra lines (paths, names) shown under the description.</summary>
+        public List<string> Details { get; set; }
+        /// <summary>Short verb for the fix button ("Move", "Add to scene"…). Defaults to "Fix".</summary>
+        public string FixLabel { get; set; }
+        /// <summary>The fix rewrites scenes or deletes objects: bulk fixes ask before running it.</summary>
+        public bool RequiresConfirmation { get; set; }
     }
 
     public class DiagnosticReport
@@ -39,425 +47,365 @@ namespace Wagenheimer.UnityUtils.Editor
     }
 
     /// <summary>
-    /// Diagnostic scanner for the Bootstrap Scene Kit: inspects settings asset location,
-    /// scene existence, Build Settings registration, persistent prefabs configuration,
-    /// scene leaks, and audio listener conflicts.
+    /// Diagnostic scanner for the Bootstrap Scene Kit. Fast checks run on a <see cref="BootstrapStatus"/>
+    /// snapshot (no scene is opened): settings asset and runtime loadability, bootstrap scene, Build
+    /// Settings order, persistent prefab list and bootstrap-scene sync. The deep check opens every
+    /// scene to find persistent prefabs that leaked into content scenes.
     /// </summary>
     public static class BootstrapChecker
     {
-        public static DiagnosticReport RunDiagnostics(bool includeDeepSceneScan = true)
+        public static DiagnosticReport RunDiagnostics(bool includeDeepSceneScan = true) =>
+            RunDiagnostics(BootstrapStatus.Capture(), includeDeepSceneScan);
+
+        public static DiagnosticReport RunDiagnostics(BootstrapStatus status, bool includeDeepSceneScan)
         {
             var report = new DiagnosticReport();
-            var settings = BootstrapSceneTools.FindSettings();
+            CheckSettingsAsset(report, status);
+            if (status.Settings == null) return report;
 
-            // 1. Settings Asset Check
-            CheckSettingsAsset(report, settings);
-
-            if (settings == null)
-            {
-                return report;
-            }
-
-            // 2. Bootstrap Scene File Check
-            var scenePath = CheckBootstrapSceneFile(report, settings);
-
-            // 3. Build Settings Check
-            CheckBuildSettings(report, settings, scenePath);
-
-            // 4. Persistent Prefabs Array Check
-            CheckPersistentPrefabsArray(report, settings);
-
-            // 5. Deep Scan: Lingering Prefabs & AudioListeners in scenes
-            if (includeDeepSceneScan)
-            {
-                CheckSceneLeaksAndAudio(report, settings, scenePath);
-            }
-
+            CheckBootstrapScene(report, status);
+            CheckBuildSettings(report, status);
+            CheckPersistentPrefabs(report, status);
+            CheckSceneSync(report, status);
+            if (includeDeepSceneScan) CheckSceneLeaks(report, status);
             return report;
         }
 
-        private static void CheckSettingsAsset(DiagnosticReport report, BootstrapSettings settings)
+        private static DiagnosticItem Add(DiagnosticReport report, string id, string category, string title, string description,
+            DiagnosticSeverity severity, Action fix = null, string fixLabel = null, UnityEngine.Object ping = null,
+            List<string> details = null, bool confirm = false)
         {
-            if (settings == null)
+            var item = new DiagnosticItem
             {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-settings-missing",
-                    Category = "Configuration",
-                    Title = "BootstrapSettings Asset Missing",
-                    Description = "No BootstrapSettings asset found in the project. The bootstrap loader requires this asset to locate your bootstrap scene and persistent objects.",
-                    Severity = DiagnosticSeverity.Error,
-                    CanFix = true,
-                    FixAction = () =>
-                    {
-                        BootstrapSceneTools.CreateSettingsAsset();
-                    }
-                });
+                Id = id,
+                Category = category,
+                Title = title,
+                Description = description,
+                Severity = severity,
+                CanFix = fix != null,
+                FixAction = fix,
+                FixLabel = fixLabel,
+                PingTarget = ping,
+                Details = details,
+                RequiresConfirmation = confirm
+            };
+            report.Items.Add(item);
+            return item;
+        }
+
+        // ---------- Settings asset ----------
+
+        private static void CheckSettingsAsset(DiagnosticReport report, BootstrapStatus s)
+        {
+            const string cat = "Settings";
+            if (s.Settings == null)
+            {
+                Add(report, "bootstrap-settings-missing", cat, "BootstrapSettings asset missing",
+                    "Without it BootstrapLoader does nothing: no bootstrap scene is loaded before your scenes' Awake.",
+                    DiagnosticSeverity.Error, BootstrapSceneTools.CreateSettingsAsset, "Create");
                 return;
             }
 
-            var assetPath = AssetDatabase.GetAssetPath(settings);
-            var inResources = assetPath.Contains("/Resources/");
-
-            if (!inResources)
+            if (s.AllSettingsPaths.Length > 1)
             {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-settings-not-in-resources",
-                    Category = "Configuration",
-                    Title = "BootstrapSettings Not in Resources Folder",
-                    Description = $"Asset exists at '{assetPath}', but must be inside a 'Resources' directory (e.g., 'Assets/Resources/Wagenheimer/BootstrapSettings.asset') for runtime loading.",
-                    Severity = DiagnosticSeverity.Error,
-                    CanFix = true,
-                    FixAction = () =>
-                    {
-                        MoveSettingsToResources(assetPath);
-                    }
-                });
+                Add(report, "bootstrap-settings-duplicates", cat, $"{s.AllSettingsPaths.Length} BootstrapSettings assets",
+                    $"Only one is used: '{s.SettingsPath}' (the one the runtime loader finds). Delete or merge the others so nobody edits the wrong one.",
+                    DiagnosticSeverity.Warning, ping: s.Settings,
+                    details: s.AllSettingsPaths.Select(p => p == s.SettingsPath ? $"{p}  ← used" : p).ToList());
+            }
+
+            if (!s.IsRuntimeLoadable)
+            {
+                var inResources = s.SettingsPath.Contains("/Resources/");
+                var targetTaken = File.Exists(BootstrapStatus.DefaultSettingsPath) && s.SettingsPath != BootstrapStatus.DefaultSettingsPath;
+                Add(report, "bootstrap-settings-not-loadable", cat, "Runtime loader cannot find the settings",
+                    (inResources
+                        ? $"'{s.SettingsPath}' is in a Resources folder, but under another path or name. "
+                        : $"'{s.SettingsPath}' is not in a Resources folder. ") +
+                    $"BootstrapLoader only calls Resources.Load(\"{string.Join("\") / (\"", BootstrapStatus.RuntimeResourcePaths)}\"), so in Play and builds nothing loads." +
+                    (targetTaken ? $" '{BootstrapStatus.DefaultSettingsPath}' already exists: remove the duplicate first." : string.Empty),
+                    DiagnosticSeverity.Error,
+                    targetTaken ? null : () => MoveSettingsToResources(s.SettingsPath), "Move", s.Settings);
             }
             else
             {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-settings-ok",
-                    Category = "Configuration",
-                    Title = "BootstrapSettings Located",
-                    Description = $"Configured at '{assetPath}'. Runtime loader can resolve it via Resources.Load.",
-                    Severity = DiagnosticSeverity.Pass,
-                    CanFix = false
-                });
+                Add(report, "bootstrap-settings-ok", cat, "Settings found and loadable",
+                    $"'{s.SettingsPath}' → Resources.Load(\"{s.RuntimeResourcePath}\").", DiagnosticSeverity.Pass, ping: s.Settings);
             }
         }
 
-        private static string CheckBootstrapSceneFile(DiagnosticReport report, BootstrapSettings settings)
+        // ---------- Bootstrap scene ----------
+
+        private static void CheckBootstrapScene(DiagnosticReport report, BootstrapStatus s)
         {
-            if (string.IsNullOrWhiteSpace(settings.BootstrapSceneName))
+            const string cat = "Scene";
+            if (string.IsNullOrWhiteSpace(s.SceneName))
             {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-scene-name-empty",
-                    Category = "Configuration",
-                    Title = "Bootstrap Scene Name Unspecified",
-                    Description = "BootstrapSceneName is blank on BootstrapSettings. Set a valid scene name (e.g. 'bootstrap').",
-                    Severity = DiagnosticSeverity.Error,
-                    CanFix = false
-                });
-                return null;
-            }
-
-            var scenePath = BootstrapSceneTools.ScenePathFor(settings.BootstrapSceneName);
-            var sceneExists = !string.IsNullOrEmpty(scenePath) && File.Exists(scenePath);
-
-            if (!sceneExists)
-            {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-scene-file-missing",
-                    Category = "Scene",
-                    Title = $"Bootstrap Scene Missing ('{settings.BootstrapSceneName}')",
-                    Description = $"Scene file '{scenePath}' was not found in project assets. It must be created with persistent prefabs.",
-                    Severity = DiagnosticSeverity.Error,
-                    CanFix = true,
-                    FixAction = () =>
-                    {
-                        BootstrapSceneTools.CreateOrRebuildBootstrapScene();
-                    }
-                });
-                return null;
-            }
-
-            report.Items.Add(new DiagnosticItem
-            {
-                Id = "bootstrap-scene-file-ok",
-                Category = "Scene",
-                Title = $"Bootstrap Scene Found ('{settings.BootstrapSceneName}')",
-                Description = $"Located on disk at '{scenePath}'.",
-                Severity = DiagnosticSeverity.Pass,
-                CanFix = false
-            });
-
-            return scenePath;
-        }
-
-        private static void CheckBuildSettings(DiagnosticReport report, BootstrapSettings settings, string scenePath)
-        {
-            if (string.IsNullOrEmpty(scenePath))
-                return;
-
-            var scenes = EditorBuildSettings.scenes;
-            var buildIndex = -1;
-            var isEnabled = false;
-
-            for (var i = 0; i < scenes.Length; i++)
-            {
-                if (string.Equals(scenes[i].path, scenePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    buildIndex = i;
-                    isEnabled = scenes[i].enabled;
-                    break;
-                }
-            }
-
-            if (buildIndex < 0)
-            {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-not-in-build-settings",
-                    Category = "Build Settings",
-                    Title = "Bootstrap Scene Not in Build Settings",
-                    Description = $"The scene '{scenePath}' is missing from Build Settings. In player builds, SceneManager will fail to load it.",
-                    Severity = DiagnosticSeverity.Warning,
-                    CanFix = true,
-                    FixAction = () =>
-                    {
-                        AddSceneToBuildSettings(scenePath, setAsFirst: false);
-                        MoveBootstrapAfterFirstScene(scenePath);
-                    }
-                });
-            }
-            else if (!isEnabled)
-            {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-scene-disabled-in-build",
-                    Category = "Build Settings",
-                    Title = "Bootstrap Scene Disabled in Build Settings",
-                    Description = $"The scene '{scenePath}' is present at index {buildIndex} but unchecked (disabled).",
-                    Severity = DiagnosticSeverity.Warning,
-                    CanFix = true,
-                    FixAction = () =>
-                    {
-                        EnableSceneInBuildSettings(scenePath);
-                        MoveBootstrapAfterFirstScene(scenePath);
-                    }
-                });
-            }
-            else
-            {
-                CheckBootstrapNotFirstScene(report, scenePath);
-            }
-        }
-
-        /// <summary>
-        /// The bootstrap scene must NOT be the first enabled scene: <see cref="BootstrapLoader"/> only
-        /// attaches it additively (before any Awake) when the build starts from a content scene. Starting
-        /// from the bootstrap itself shows an empty, camera-less scene (black screen) while the heavy
-        /// persistent-object initialization runs, and then streams the real first scene in afterwards.
-        /// </summary>
-        private static void CheckBootstrapNotFirstScene(DiagnosticReport report, string scenePath)
-        {
-            var enabledPaths = EditorBuildSettings.scenes
-                .Where(s => s.enabled)
-                .Select(s => s.path)
-                .ToList();
-
-            var firstScenePath = enabledPaths.Count > 0 ? enabledPaths[0] : null;
-            var bootstrapIsFirst = string.Equals(firstScenePath, scenePath, StringComparison.OrdinalIgnoreCase);
-
-            if (!bootstrapIsFirst)
-            {
-                var firstSceneName = Path.GetFileNameWithoutExtension(firstScenePath ?? "none");
-                var bootstrapIndex = enabledPaths.FindIndex(p => string.Equals(p, scenePath, StringComparison.OrdinalIgnoreCase));
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-build-settings-additive-ok",
-                    Category = "Build Settings",
-                    Title = $"Bootstrap Scene in Build Settings (Additive Mode, Index {bootstrapIndex})",
-                    Description = $"Loads additively before your startup scene (Index 0: '{firstSceneName}').",
-                    Severity = DiagnosticSeverity.Pass,
-                    CanFix = false
-                });
+                Add(report, "bootstrap-scene-name-empty", cat, "Bootstrap scene name is empty",
+                    "Set Bootstrap Scene Name on the settings asset (or pick the scene in its inspector).",
+                    DiagnosticSeverity.Error, ping: s.Settings);
                 return;
             }
 
-            var hasContentScene = enabledPaths.Count > 1;
-            var nextSceneName = hasContentScene ? Path.GetFileNameWithoutExtension(enabledPaths[1]) : "none";
-            report.Items.Add(new DiagnosticItem
+            if (!s.SceneExists)
             {
-                Id = "bootstrap-build-settings-index-zero",
-                Category = "Build Settings",
-                Title = "Bootstrap Scene is the First Scene (Index 0)",
-                Description = hasContentScene
-                    ? $"The build starts on the bootstrap scene, which has no camera: players see a black screen while persistent objects initialize, and '{nextSceneName}' only streams in afterwards. " +
-                      $"Keep the bootstrap enabled but move it after your startup scene so BootstrapLoader attaches it additively."
-                    : "The bootstrap scene is the only enabled scene. Add your startup scene to Build Settings and keep it before the bootstrap.",
-                Severity = DiagnosticSeverity.Error,
-                CanFix = hasContentScene,
-                FixAction = hasContentScene ? () => MoveBootstrapAfterFirstScene(scenePath) : null
-            });
-        }
-
-        private static void CheckPersistentPrefabsArray(DiagnosticReport report, BootstrapSettings settings)
-        {
-            var prefabs = settings.PersistentPrefabs;
-
-            if (prefabs == null || prefabs.Length == 0)
-            {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-prefabs-empty",
-                    Category = "Prefabs",
-                    Title = "No Persistent Prefabs Assigned",
-                    Description = "PersistentPrefabs list is empty. Assign singletons (e.g., AudioManager, GameManager, UI Canvas) to automatically populate the bootstrap scene.",
-                    Severity = DiagnosticSeverity.Warning,
-                    CanFix = false
-                });
+                var hasPrefabs = s.ValidPrefabs.Any();
+                Add(report, "bootstrap-scene-file-missing", cat, $"Bootstrap scene '{s.SceneName}' not found",
+                    $"No scene named '{s.SceneName}' in the project. Creating it saves '{s.ScenePath}' with every persistent prefab." +
+                    (hasPrefabs ? string.Empty : " Add persistent prefabs first."),
+                    DiagnosticSeverity.Error, hasPrefabs ? BootstrapSceneTools.CreateOrRebuildBootstrapScene : null, "Create scene", s.Settings);
                 return;
             }
 
-            var nullCount = prefabs.Count(p => p == null);
-            if (nullCount > 0)
+            var sceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(s.ScenePath);
+            if (s.ScenesWithSameName.Length > 1)
             {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-prefabs-has-nulls",
-                    Category = "Prefabs",
-                    Title = $"{nullCount} Missing or Null Persistent Prefab Slot(s)",
-                    Description = "The PersistentPrefabs array contains missing/null references.",
-                    Severity = DiagnosticSeverity.Warning,
-                    CanFix = true,
-                    FixAction = () =>
+                Add(report, "bootstrap-scene-name-ambiguous", cat, $"{s.ScenesWithSameName.Length} scenes are named '{s.SceneName}'",
+                    "SceneManager.LoadScene(name) loads the one in Build Settings and the editor tools use the first match: " +
+                    "rename the extra scenes so both always mean the same file.",
+                    DiagnosticSeverity.Warning, ping: sceneAsset, details: s.ScenesWithSameName.ToList());
+            }
+
+            Add(report, "bootstrap-scene-file-ok", cat, $"Bootstrap scene '{s.SceneName}' found", $"'{s.ScenePath}'.",
+                DiagnosticSeverity.Pass, ping: sceneAsset);
+        }
+
+        // ---------- Build Settings ----------
+
+        private static void CheckBuildSettings(DiagnosticReport report, BootstrapStatus s)
+        {
+            if (!s.SceneExists) return;
+            const string cat = "Build Settings";
+            var order = s.BuildScenes.Where(b => b.Enabled).Take(6)
+                .Select(b => $"{b.Index}: {b.Name}{(b.IsBootstrap ? "  ← bootstrap" : string.Empty)}").ToList();
+
+            if (s.BuildIndex < 0)
+            {
+                Add(report, "bootstrap-not-in-build-settings", cat, "Bootstrap scene not in Build Settings",
+                    "Builds cannot load a scene by name unless it is in Build Settings: the player starts without your persistent objects.",
+                    DiagnosticSeverity.Error, () =>
                     {
-                        CleanNullPrefabs(settings);
-                    }
-                });
+                        AddSceneToBuildSettings(s.ScenePath);
+                        MoveBootstrapAfterFirstScene(s.ScenePath);
+                    }, "Add", details: order);
+                return;
             }
-            else
+
+            if (!s.BuildEnabled)
             {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-prefabs-ok",
-                    Category = "Prefabs",
-                    Title = $"{prefabs.Length} Persistent Prefab(s) Configured",
-                    Description = string.Join(", ", prefabs.Where(p => p != null).Select(p => p.name)),
-                    Severity = DiagnosticSeverity.Pass,
-                    CanFix = false
-                });
+                Add(report, "bootstrap-scene-disabled-in-build", cat, "Bootstrap scene disabled in Build Settings",
+                    $"It is at index {s.BuildIndex} but unchecked, so it is left out of builds.",
+                    DiagnosticSeverity.Error, () =>
+                    {
+                        EnableSceneInBuildSettings(s.ScenePath);
+                        MoveBootstrapAfterFirstScene(s.ScenePath);
+                    }, "Enable", details: order);
+                return;
+            }
+
+            if (!s.IsFirstEnabled)
+            {
+                Add(report, "bootstrap-build-settings-additive-ok", cat, $"In Build Settings (index {s.BuildIndex}), loaded additively",
+                    $"Builds start on '{Path.GetFileNameWithoutExtension(s.StartupScenePath ?? "none")}' and BootstrapLoader adds the bootstrap before its Awake.",
+                    DiagnosticSeverity.Pass, details: order);
+                return;
+            }
+
+            var hasContent = s.StartupScenePath != null;
+            Add(report, "bootstrap-build-settings-index-zero", cat, "Bootstrap is the first scene in the build",
+                hasContent
+                    ? $"Builds start on the bootstrap scene, which has no camera: a black screen while persistent objects initialize, then '{Path.GetFileNameWithoutExtension(s.StartupScenePath)}' streams in. " +
+                      "Move it after your startup scene; BootstrapLoader still loads it first."
+                    : "It is the only enabled scene. Add your startup scene before it.",
+                DiagnosticSeverity.Error, hasContent ? () => MoveBootstrapAfterFirstScene(s.ScenePath) : null, "Reorder", details: order);
+        }
+
+        // ---------- Persistent prefabs ----------
+
+        private static void CheckPersistentPrefabs(DiagnosticReport report, BootstrapStatus s)
+        {
+            const string cat = "Prefabs";
+            var settings = s.Settings;
+            if (s.Prefabs.Count == 0)
+            {
+                Add(report, "bootstrap-prefabs-empty", cat, "No persistent prefabs",
+                    "Add the singletons that live for the whole session (game manager, audio, music, UI root…).",
+                    DiagnosticSeverity.Warning, ping: settings);
+                return;
+            }
+
+            var nulls = s.Prefabs.Count(p => p.IsNull);
+            if (nulls > 0)
+                Add(report, "bootstrap-prefabs-has-nulls", cat, $"{nulls} empty or missing prefab slot(s)",
+                    "Missing references (deleted prefab or empty slot) are skipped by every tool.",
+                    DiagnosticSeverity.Warning, () => CleanNullPrefabs(settings), "Remove slots", settings);
+
+            var dupes = s.Prefabs.Where(p => p.IsDuplicate).ToList();
+            if (dupes.Count > 0)
+                Add(report, "bootstrap-prefabs-duplicates", cat, $"{dupes.Count} prefab(s) listed more than once",
+                    "Rebuilding the scene would instantiate the same singleton twice.",
+                    DiagnosticSeverity.Warning, () => RemoveDuplicatePrefabs(settings), "Remove duplicates", settings,
+                    dupes.Select(p => $"#{p.Index} {p.Prefab.name}").ToList());
+
+            var notPrefab = s.ValidPrefabs.Where(p => !p.IsPrefabAsset).ToList();
+            if (notPrefab.Count > 0)
+                Add(report, "bootstrap-prefabs-not-prefab", cat, $"{notPrefab.Count} entry(ies) are not prefab assets",
+                    "Models or other GameObject assets cannot carry your singleton scripts. Use a prefab (or prefab variant).",
+                    DiagnosticSeverity.Warning, ping: notPrefab[0].Prefab, details: notPrefab.Select(p => p.Path).ToList());
+
+            var broken = s.ValidPrefabs.Where(p => p.MissingScripts > 0 && !p.IsDuplicate).ToList();
+            if (broken.Count > 0)
+                Add(report, "bootstrap-prefabs-missing-scripts", cat, $"{broken.Count} persistent prefab(s) with missing scripts",
+                    "A missing script on a persistent object usually means a manager that never initializes. Restore the script, or remove the broken components.",
+                    DiagnosticSeverity.Error, () => RemoveMissingScripts(broken.Select(p => p.Path).ToList()), "Remove broken", broken[0].Prefab,
+                    broken.Select(p => $"{p.Prefab.name}: {p.MissingScripts} missing").ToList(), confirm: true);
+
+            CheckListeners(report, s);
+
+            var eventSystems = s.ValidPrefabs.Where(p => p.HasEventSystem && !p.IsDuplicate).ToList();
+            if (eventSystems.Count > 1)
+                Add(report, "bootstrap-prefabs-eventsystems", cat, $"{eventSystems.Count} persistent EventSystems",
+                    "Unity logs 'There are 2 event systems in the scene' and only one receives input. Keep one.",
+                    DiagnosticSeverity.Warning, ping: eventSystems[1].Prefab, details: eventSystems.Select(p => p.Prefab.name).ToList());
+
+            var cameras = s.ValidPrefabs.Where(p => p.HasCamera && !p.IsDuplicate).ToList();
+            if (cameras.Count > 0)
+                Add(report, "bootstrap-prefabs-cameras", cat, $"{cameras.Count} persistent prefab(s) carry a Camera",
+                    "The camera survives every scene load. Fine if intended (a UI camera); otherwise content scenes render twice.",
+                    DiagnosticSeverity.Info, ping: cameras[0].Prefab, details: cameras.Select(p => p.Prefab.name).ToList());
+
+            if (!report.Items.Any(i => i.Category == cat && i.Severity >= DiagnosticSeverity.Warning))
+                Add(report, "bootstrap-prefabs-ok", cat, $"{s.ValidPrefabs.Count()} persistent prefab(s) configured",
+                    string.Join(", ", s.ValidPrefabs.Select(p => p.Prefab.name)), DiagnosticSeverity.Pass, ping: settings);
+        }
+
+        private static void CheckListeners(DiagnosticReport report, BootstrapStatus s)
+        {
+            const string cat = "Prefabs";
+            var listeners = s.ValidPrefabs.Where(p => p.HasAudioListener && !p.IsDuplicate).ToList();
+            if (listeners.Count > 1)
+            {
+                Add(report, "bootstrap-prefabs-listeners", cat, $"{listeners.Count} persistent AudioListeners",
+                    "Unity warns 'There are 2 audio listeners' every frame and only one hears. Keep the AudioListener on one persistent prefab.",
+                    DiagnosticSeverity.Warning, ping: listeners[1].Prefab, details: listeners.Select(p => p.Prefab.name).ToList());
+                return;
+            }
+
+            var first = s.ValidPrefabs.FirstOrDefault();
+            if (listeners.Count == 1 && first != null && listeners[0] != first)
+            {
+                var owner = listeners[0];
+                Add(report, "bootstrap-prefabs-listener-order", cat, $"AudioListener is on '{owner.Prefab.name}', not the first entry",
+                    "AudioListenerCleaner keeps the listener of the first persistent prefab and removes the others. Move the listener's owner to the top of the list.",
+                    DiagnosticSeverity.Info, () => MovePrefabToTop(s.Settings, owner.Index), "Move to top", owner.Prefab);
             }
         }
 
-        private static void CheckSceneLeaksAndAudio(DiagnosticReport report, BootstrapSettings settings, string bootstrapScenePath)
-        {
-            var targetGuids = (settings.PersistentPrefabs ?? Array.Empty<GameObject>())
-                .Where(p => p != null)
-                .Select(AssetDatabase.GetAssetPath)
-                .Select(AssetDatabase.AssetPathToGUID)
-                .Where(g => !string.IsNullOrEmpty(g))
-                .ToHashSet();
+        // ---------- Bootstrap scene vs prefab list ----------
 
-            if (targetGuids.Count == 0)
-                return;
+        private static void CheckSceneSync(DiagnosticReport report, BootstrapStatus s)
+        {
+            if (!s.SceneExists || !s.ValidPrefabs.Any()) return;
+            const string cat = "Scene";
+            var sceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(s.ScenePath);
+
+            var missing = s.MissingFromScene.ToList();
+            if (missing.Count > 0)
+                Add(report, "bootstrap-scene-missing-prefabs", cat, $"{missing.Count} persistent prefab(s) not in the bootstrap scene",
+                    "Listed in the settings but never instantiated, so they do not exist at runtime. Adding them keeps everything already in the scene.",
+                    DiagnosticSeverity.Warning, BootstrapSceneTools.AddMissingPrefabsToBootstrapScene, "Add to scene", sceneAsset,
+                    missing.Select(p => p.Prefab.name).ToList());
+
+            if (s.ExtraScenePrefabs.Count > 0)
+                Add(report, "bootstrap-scene-extra-prefabs", cat, $"{s.ExtraScenePrefabs.Count} prefab(s) in the bootstrap scene are not in the list",
+                    "They load with the bootstrap but are invisible to the leak cleaner and to Rebuild. Add them to Persistent Prefabs if they are persistent; " +
+                    "Rebuild Scene recreates it from the list only (removes them and any hand edits).",
+                    DiagnosticSeverity.Info, BootstrapSceneTools.CreateOrRebuildBootstrapScene, "Rebuild scene", sceneAsset,
+                    s.ExtraScenePrefabs, confirm: true);
+
+            if (missing.Count == 0)
+                Add(report, "bootstrap-scene-sync-ok", cat, "Bootstrap scene contains every persistent prefab",
+                    $"{s.ValidPrefabs.Count(p => !p.IsDuplicate)} prefab(s) instantiated in '{s.SceneName}'.", DiagnosticSeverity.Pass, ping: sceneAsset);
+        }
+
+        // ---------- Deep: leaks into content scenes ----------
+
+        private static void CheckSceneLeaks(DiagnosticReport report, BootstrapStatus s)
+        {
+            const string cat = "Scene Cleanliness";
+            var targets = s.ValidPrefabs
+                .GroupBy(p => AssetDatabase.AssetPathToGUID(p.Path))
+                .Where(g => !string.IsNullOrEmpty(g.Key))
+                .ToDictionary(g => g.Key, g => g.First().Prefab.name);
+            if (targets.Count == 0) return;
 
             if (!CleanupAssetUtility.SaveCurrentScenesIfNeeded())
                 return;
 
+            var leaks = new List<(string path, List<string> names)>();
             var scenePaths = CleanupAssetUtility.GetProjectScenePaths();
-            var leakingScenes = new List<string>();
-
-            // Quick check: check if any non-bootstrap scene contains persistent prefab instances
             var setup = EditorSceneManager.GetSceneManagerSetup();
             try
             {
                 for (var i = 0; i < scenePaths.Length; i++)
                 {
                     var path = scenePaths[i];
-                    if (string.Equals(path, bootstrapScenePath, StringComparison.OrdinalIgnoreCase))
-                        continue;
+                    if (string.Equals(path, s.ScenePath, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (EditorUtility.DisplayCancelableProgressBar("Bootstrap leak scan", path, (float)i / scenePaths.Length)) break;
+                    if (!CleanupAssetUtility.TryOpenScene(path, out var scene)) continue;
 
-                    if (!CleanupAssetUtility.TryOpenScene(path, out var scene))
-                        continue;
-
-                    var hasLeak = false;
-
+                    var names = new List<string>();
                     foreach (var root in scene.GetRootGameObjects())
                     {
-                        if (!PrefabUtility.IsPartOfAnyPrefab(root))
-                            continue;
-
-                        var sourcePath = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(root);
-                        if (string.IsNullOrEmpty(sourcePath))
-                            continue;
-
-                        if (targetGuids.Contains(AssetDatabase.AssetPathToGUID(sourcePath)))
-                        {
-                            hasLeak = true;
-                            break;
-                        }
+                        if (!PrefabUtility.IsPartOfAnyPrefab(root)) continue;
+                        var source = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(root);
+                        if (!string.IsNullOrEmpty(source) && targets.TryGetValue(AssetDatabase.AssetPathToGUID(source), out var name))
+                            names.Add(name);
                     }
-
-                    if (hasLeak)
-                    {
-                        leakingScenes.Add(scene.name);
-                    }
+                    if (names.Count > 0) leaks.Add((path, names));
                 }
             }
             finally
             {
+                EditorUtility.ClearProgressBar();
                 if (setup != null && setup.Length > 0)
                     EditorSceneManager.RestoreSceneManagerSetup(setup);
             }
 
-            if (leakingScenes.Count > 0)
-            {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-prefab-leaks",
-                    Category = "Scene Cleanliness",
-                    Title = $"{leakingScenes.Count} Scene(s) Contain Persistent Prefabs",
-                    Description = $"Persistent prefabs should only exist in the bootstrap scene. Found duplicates in: {string.Join(", ", leakingScenes)}.",
-                    Severity = DiagnosticSeverity.Warning,
-                    CanFix = true,
-                    FixAction = () =>
-                    {
-                        BootstrapSceneTools.RemoveFromOtherScenes();
-                    }
-                });
-            }
+            if (leaks.Count > 0)
+                Add(report, "bootstrap-prefab-leaks", cat, $"{leaks.Count} scene(s) contain persistent prefabs",
+                    "These copies fight the bootstrap ones (duplicate singletons destroy themselves, or worse, the bootstrap copy). Persistent prefabs belong only in the bootstrap scene.",
+                    DiagnosticSeverity.Warning, BootstrapSceneTools.RemoveFromOtherScenes, "Remove",
+                    AssetDatabase.LoadAssetAtPath<SceneAsset>(leaks[0].path),
+                    leaks.Select(l => $"{l.path}: {string.Join(", ", l.names)}").ToList(), confirm: true);
             else
-            {
-                report.Items.Add(new DiagnosticItem
-                {
-                    Id = "bootstrap-prefab-leaks-none",
-                    Category = "Scene Cleanliness",
-                    Title = "No Leaking Persistent Prefabs",
-                    Description = "No other scenes contain duplicate instances of configured persistent prefabs.",
-                    Severity = DiagnosticSeverity.Pass,
-                    CanFix = false
-                });
-            }
+                Add(report, "bootstrap-prefab-leaks-none", cat, "No persistent prefabs in other scenes",
+                    $"{scenePaths.Length - 1} scene(s) checked.", DiagnosticSeverity.Pass);
         }
 
         #region Fix Helpers
 
         private static void MoveSettingsToResources(string currentPath)
         {
-            var targetDir = "Assets/Resources/Wagenheimer";
-            if (!AssetDatabase.IsValidFolder(targetDir))
+            var targetPath = BootstrapStatus.DefaultSettingsPath;
+            BootstrapSceneTools.EnsureFolder(targetPath.Substring(0, targetPath.LastIndexOf('/')));
+            var error = AssetDatabase.MoveAsset(currentPath, targetPath);
+            if (!string.IsNullOrEmpty(error))
             {
-                if (!AssetDatabase.IsValidFolder("Assets/Resources"))
-                    AssetDatabase.CreateFolder("Assets", "Resources");
-                AssetDatabase.CreateFolder("Assets/Resources", "Wagenheimer");
+                Debug.LogError($"[BootstrapChecker] Could not move BootstrapSettings to '{targetPath}': {error}");
+                return;
             }
-
-            var targetPath = $"{targetDir}/BootstrapSettings.asset";
-            AssetDatabase.MoveAsset(currentPath, targetPath);
             AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
             Debug.Log($"[BootstrapChecker] Moved BootstrapSettings to '{targetPath}'.");
         }
 
-        private static void AddSceneToBuildSettings(string scenePath, bool setAsFirst)
+        private static void AddSceneToBuildSettings(string scenePath)
         {
             var scenes = EditorBuildSettings.scenes.ToList();
             scenes.RemoveAll(s => string.Equals(s.path, scenePath, StringComparison.OrdinalIgnoreCase));
-
-            if (setAsFirst)
-                scenes.Insert(0, new EditorBuildSettingsScene(scenePath, true));
-            else
-                scenes.Add(new EditorBuildSettingsScene(scenePath, true));
-
+            scenes.Add(new EditorBuildSettingsScene(scenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
-            Debug.Log($"[BootstrapChecker] Added '{scenePath}' to Build Settings (index {(setAsFirst ? 0 : scenes.Count - 1)}).");
+            Debug.Log($"[BootstrapChecker] Added '{scenePath}' to Build Settings.");
         }
 
         private static void EnableSceneInBuildSettings(string scenePath)
@@ -479,7 +427,7 @@ namespace Wagenheimer.UnityUtils.Editor
         /// Re-orders Build Settings so the bootstrap scene sits right after the first enabled content
         /// scene. No-op (with a warning) when there is no other enabled scene to put in front of it.
         /// </summary>
-        private static void MoveBootstrapAfterFirstScene(string scenePath)
+        internal static void MoveBootstrapAfterFirstScene(string scenePath)
         {
             var scenes = EditorBuildSettings.scenes.ToList();
             var bootstrapEntry = scenes.FirstOrDefault(s => string.Equals(s.path, scenePath, StringComparison.OrdinalIgnoreCase));
@@ -503,9 +451,52 @@ namespace Wagenheimer.UnityUtils.Editor
             Debug.Log($"[BootstrapChecker] Moved '{scenePath}' to Build Settings index {insertIndex} (after '{scenes[insertIndex - 1].path}').");
         }
 
+        private static void RemoveDuplicatePrefabs(BootstrapSettings settings)
+        {
+            Undo.RecordObject(settings, "Remove duplicate persistent prefabs");
+            var seen = new HashSet<GameObject>();
+            settings.PersistentPrefabs = settings.PersistentPrefabs.Where(p => p == null || seen.Add(p)).ToArray();
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void MovePrefabToTop(BootstrapSettings settings, int index)
+        {
+            if (index <= 0 || index >= settings.PersistentPrefabs.Length) return;
+            Undo.RecordObject(settings, "Move persistent prefab to top");
+            var list = settings.PersistentPrefabs.ToList();
+            var item = list[index];
+            list.RemoveAt(index);
+            list.Insert(0, item);
+            settings.PersistentPrefabs = list.ToArray();
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void RemoveMissingScripts(List<string> prefabPaths)
+        {
+            var removed = 0;
+            foreach (var path in prefabPaths)
+            {
+                var root = PrefabUtility.LoadPrefabContents(path);
+                try
+                {
+                    foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                        removed += GameObjectUtility.RemoveMonoBehavioursWithMissingScript(t.gameObject);
+                    PrefabUtility.SaveAsPrefabAsset(root, path);
+                }
+                finally
+                {
+                    PrefabUtility.UnloadPrefabContents(root);
+                }
+            }
+            Debug.Log($"[BootstrapChecker] Removed {removed} missing script component(s) from {prefabPaths.Count} persistent prefab(s).");
+        }
+
         private static void CleanNullPrefabs(BootstrapSettings settings)
         {
             if (settings == null || settings.PersistentPrefabs == null) return;
+            Undo.RecordObject(settings, "Remove empty persistent prefab slots");
             var cleaned = settings.PersistentPrefabs.Where(p => p != null).ToArray();
             settings.PersistentPrefabs = cleaned;
             EditorUtility.SetDirty(settings);

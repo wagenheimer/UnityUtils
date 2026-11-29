@@ -1,28 +1,37 @@
-using System;
-using System.IO;
 using System.Linq;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Wagenheimer.UnityUtils.Editor
 {
     /// <summary>
-    /// VisualElement rendering the Bootstrap Diagnostic Checker and Scene Kit controls.
+    /// Bootstrap tab of the Unity Utils dashboard: health metrics, a setup overview (settings asset,
+    /// runtime loading, scene, Build Settings order), the persistent prefab table, grouped diagnostics
+    /// with per-item Show/Fix, "Fix Everything", and the scene operations.
     /// </summary>
     public class BootstrapCheckerView : VisualElement
     {
+        private const string ShowPassedPref = "Wagenheimer.Bootstrap.ShowPassed";
+
+        private BootstrapStatus _status;
         private DiagnosticReport _report;
-        private Label _passMetric;
-        private Label _warnMetric;
+        private bool _deepScanned;
         private Label _errorMetric;
-        private VisualElement _resultsContainer;
+        private Label _warnMetric;
+        private Label _infoMetric;
+        private Label _passMetric;
+        private Label _health;
+        private VisualElement _overview;
+        private VisualElement _prefabs;
+        private VisualElement _results;
         private Label _statusLabel;
         private Button _fixAllBtn;
+        private bool _showPassed;
 
         public BootstrapCheckerView()
         {
+            _showPassed = EditorPrefs.GetBool(ShowPassedPref, false);
             BuildUI();
             RunCheck(includeDeepScan: false);
         }
@@ -32,218 +41,143 @@ namespace Wagenheimer.UnityUtils.Editor
             var scroll = new ScrollView();
             scroll.style.flexGrow = 1;
 
-            // 1. Metric Counters
-            var metricsRow = new VisualElement();
-            metricsRow.AddToClassList("metrics-row");
+            var metrics = new VisualElement();
+            metrics.AddToClassList("metrics-row");
+            metrics.Add(UnityUtilsUIStyle.CreateMetricCard("Errors", "0", out _errorMetric));
+            metrics.Add(UnityUtilsUIStyle.CreateMetricCard("Warnings", "0", out _warnMetric));
+            metrics.Add(UnityUtilsUIStyle.CreateMetricCard("Info", "0", out _infoMetric));
+            metrics.Add(UnityUtilsUIStyle.CreateMetricCard("Passed", "0", out _passMetric));
+            scroll.Add(metrics);
 
-            metricsRow.Add(UnityUtilsUIStyle.CreateMetricCard("Passed", "0", out _passMetric));
-            metricsRow.Add(UnityUtilsUIStyle.CreateMetricCard("Warnings", "0", out _warnMetric));
-            metricsRow.Add(UnityUtilsUIStyle.CreateMetricCard("Errors", "0", out _errorMetric));
-            scroll.Add(metricsRow);
+            _health = new Label();
+            _health.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _health.style.marginBottom = 8;
+            _health.style.whiteSpace = WhiteSpace.Normal;
+            scroll.Add(_health);
 
-            // 2. Diagnostics Card
-            var diagCard = UnityUtilsUIStyle.CreateCard(
-                "Bootstrap Diagnostic Engine",
-                "Verifies settings asset, build settings index, scene existence, and persistent singleton leaks.",
-                out var diagBody);
+            scroll.Add(UnityUtilsUIStyle.CreateCard("Setup",
+                "What BootstrapLoader will do at runtime, and where everything lives.", out _overview));
+            scroll.Add(UnityUtilsUIStyle.CreateCard("Persistent Prefabs",
+                "Each prefab is instantiated once in the bootstrap scene and lives for the whole session.", out _prefabs));
+            scroll.Add(BuildDiagnosticsCard());
+            scroll.Add(BuildOperationsCard());
 
-            var diagToolbar = new VisualElement();
-            diagToolbar.AddToClassList("action-toolbar");
-            diagToolbar.style.marginTop = 0;
-            diagToolbar.style.borderTopWidth = 0;
-
-            var runBtn = UnityUtilsUIStyle.CreateButton("Run Full Diagnostic Scan", "btn-primary", () => RunCheck(includeDeepScan: true));
-            _fixAllBtn = UnityUtilsUIStyle.CreateButton("Fix All Safe Issues", "btn-success", FixAllIssues);
-            _fixAllBtn.SetEnabled(false);
-
-            diagToolbar.Add(runBtn);
-            diagToolbar.Add(_fixAllBtn);
-            diagBody.Add(diagToolbar);
-
-            _resultsContainer = new VisualElement();
-            _resultsContainer.style.marginTop = 8;
-            diagBody.Add(_resultsContainer);
-
-            scroll.Add(diagCard);
-
-            // 3. Quick Actions Card
-            var opsCard = UnityUtilsUIStyle.CreateCard(
-                "Bootstrap Scene Operations",
-                "One-click shortcuts to build scenes, clean leaks, and configure persistent prefabs.",
-                out var opsBody);
-
-            var opsToolbar = new VisualElement();
-            opsToolbar.style.flexDirection = FlexDirection.Row;
-            opsToolbar.style.flexWrap = Wrap.Wrap;
-
-            var openSettingsBtn = UnityUtilsUIStyle.CreateButton("Locate Settings Asset", "btn-secondary", LocateSettings);
-            var rebuildSceneBtn = UnityUtilsUIStyle.CreateButton("Create / Rebuild Scene", "btn-primary", () =>
-            {
-                BootstrapSceneTools.CreateOrRebuildBootstrapScene();
-                RunCheck(includeDeepScan: false);
-            });
-            var openSceneBtn = UnityUtilsUIStyle.CreateButton("Open Bootstrap Scene", "btn-secondary", OpenBootstrapScene);
-            var cleanOtherScenesBtn = UnityUtilsUIStyle.CreateButton("Clean Leaks in Other Scenes", "btn-danger", () =>
-            {
-                BootstrapSceneTools.RemoveFromOtherScenes();
-                RunCheck(includeDeepScan: true);
-            });
-            var cleanActiveSceneBtn = UnityUtilsUIStyle.CreateButton("Clean Leaks in Active Scene", "btn-secondary", () =>
-            {
-                BootstrapSceneTools.RemoveFromActiveScene();
-                RunCheck(includeDeepScan: false);
-            });
-
-            openSettingsBtn.AddToClassList("ops-btn");
-            rebuildSceneBtn.AddToClassList("ops-btn");
-            openSceneBtn.AddToClassList("ops-btn");
-            cleanOtherScenesBtn.AddToClassList("ops-btn");
-            cleanActiveSceneBtn.AddToClassList("ops-btn");
-
-            opsToolbar.Add(openSettingsBtn);
-            opsToolbar.Add(rebuildSceneBtn);
-            opsToolbar.Add(openSceneBtn);
-            opsToolbar.Add(cleanOtherScenesBtn);
-            opsToolbar.Add(cleanActiveSceneBtn);
-
-            opsBody.Add(opsToolbar);
-            scroll.Add(opsCard);
-
-            // 4. Status Box
-            _statusLabel = new Label("Ready. Click 'Run Full Diagnostic Scan' to analyze your project.");
+            _statusLabel = new Label();
             _statusLabel.AddToClassList("status-box");
             scroll.Add(_statusLabel);
-
             Add(scroll);
+        }
+
+        private VisualElement BuildDiagnosticsCard()
+        {
+            var card = UnityUtilsUIStyle.CreateCard("Diagnostics",
+                "Quick Check reads the project without opening scenes. Full Scan also opens every scene to find leaked persistent prefabs.",
+                out var body);
+
+            var toolbar = new VisualElement();
+            toolbar.AddToClassList("action-toolbar");
+            toolbar.style.marginTop = 0;
+            toolbar.style.borderTopWidth = 0;
+            toolbar.Add(UnityUtilsUIStyle.CreateButton("Quick Check", "btn-secondary", () => RunCheck(false)));
+            toolbar.Add(UnityUtilsUIStyle.CreateButton("Full Scan", "btn-primary", () => RunCheck(true)));
+            _fixAllBtn = UnityUtilsUIStyle.CreateButton("Fix Everything…", "btn-success", FixEverything);
+            toolbar.Add(_fixAllBtn);
+
+            var showPassed = new Toggle("Show passed") { value = _showPassed };
+            showPassed.style.marginLeft = 12;
+            showPassed.RegisterValueChangedCallback(e =>
+            {
+                _showPassed = e.newValue;
+                EditorPrefs.SetBool(ShowPassedPref, _showPassed);
+                RenderResults();
+            });
+            toolbar.Add(showPassed);
+            body.Add(toolbar);
+
+            _results = new VisualElement();
+            _results.style.marginTop = 4;
+            body.Add(_results);
+            return card;
+        }
+
+        private VisualElement BuildOperationsCard()
+        {
+            var card = UnityUtilsUIStyle.CreateCard("Operations", "Manual tools. Destructive ones ask first.", out var body);
+            body.Add(OpsGroup("Scene",
+                UnityUtilsUIStyle.CreateButton("Add Missing Prefabs", "btn-primary", () => { BootstrapSceneTools.AddMissingPrefabsToBootstrapScene(); RunCheck(false); }),
+                UnityUtilsUIStyle.CreateButton("Rebuild Scene From List", "btn-secondary", () => { BootstrapSceneTools.CreateOrRebuildBootstrapScene(); RunCheck(false); }),
+                UnityUtilsUIStyle.CreateButton("Open Bootstrap Scene", "btn-secondary", () => { if (_status?.SceneExists == true) BootstrapUI.OpenScene(_status.ScenePath); })));
+            body.Add(OpsGroup("Leaks",
+                UnityUtilsUIStyle.CreateButton("Remove From Other Scenes", "btn-danger", () => { BootstrapSceneTools.RemoveFromOtherScenes(); RunCheck(true); }),
+                UnityUtilsUIStyle.CreateButton("Remove From Active Scene", "btn-secondary", () => { BootstrapSceneTools.RemoveFromActiveScene(); RunCheck(false); })));
+            body.Add(OpsGroup("Settings",
+                UnityUtilsUIStyle.CreateButton("Select Settings Asset", "btn-secondary", () =>
+                {
+                    if (_status?.Settings != null) BootstrapUI.Ping(_status.Settings);
+                    else { BootstrapSceneTools.CreateSettingsAsset(); RunCheck(false); }
+                })));
+            return card;
+        }
+
+        private static VisualElement OpsGroup(string label, params Button[] buttons)
+        {
+            var row = BootstrapUI.Row();
+            row.style.marginBottom = 6;
+            var l = new Label(label);
+            l.style.width = 70;
+            l.style.unityFontStyleAndWeight = FontStyle.Bold;
+            l.style.fontSize = 11;
+            row.Add(l);
+            foreach (var b in buttons)
+            {
+                b.AddToClassList("ops-btn");
+                row.Add(b);
+            }
+            return row;
         }
 
         public void RunCheck(bool includeDeepScan = true)
         {
-            _resultsContainer.Clear();
-            _report = BootstrapChecker.RunDiagnostics(includeDeepSceneScan: includeDeepScan);
+            _status = BootstrapStatus.Capture();
+            _report = BootstrapChecker.RunDiagnostics(_status, includeDeepScan);
+            _deepScanned = includeDeepScan;
+            // Full Scan re-captures: scenes were opened and restored.
+            if (includeDeepScan) _status = BootstrapStatus.Capture();
 
-            // Update Metrics
-            _passMetric.text = _report.PassCount.ToString();
-            _warnMetric.text = _report.WarningCount.ToString();
-            _errorMetric.text = _report.ErrorCount.ToString();
-
-            // Colorize Metric Values
-            _passMetric.style.color = new StyleColor(new Color(0.1f, 0.8f, 0.4f));
-            _warnMetric.style.color = _report.WarningCount > 0
-                ? new StyleColor(new Color(1f, 0.7f, 0.2f))
-                : new StyleColor(Color.white);
-            _errorMetric.style.color = _report.ErrorCount > 0
-                ? new StyleColor(new Color(1f, 0.35f, 0.35f))
-                : new StyleColor(Color.white);
-
-            var fixableCount = _report.Items.Count(i => i.CanFix);
-            _fixAllBtn.SetEnabled(fixableCount > 0);
-
-            // Populate Results
-            foreach (var item in _report.Items)
-            {
-                var row = new VisualElement();
-                row.AddToClassList("diag-row");
-
-                var infoCol = new VisualElement();
-                infoCol.AddToClassList("diag-info");
-
-                var title = new Label(item.Title);
-                title.AddToClassList("diag-title");
-
-                var desc = new Label(item.Description);
-                desc.AddToClassList("diag-desc");
-
-                infoCol.Add(title);
-                infoCol.Add(desc);
-
-                var actionCol = new VisualElement();
-                actionCol.AddToClassList("diag-actions");
-
-                var badgeClass = item.Severity switch
-                {
-                    DiagnosticSeverity.Pass => "badge-pass",
-                    DiagnosticSeverity.Warning => "badge-warning",
-                    DiagnosticSeverity.Error => "badge-error",
-                    _ => "badge-info"
-                };
-
-                var badge = UnityUtilsUIStyle.CreateBadge(item.Severity.ToString().ToUpperInvariant(), badgeClass);
-                actionCol.Add(badge);
-
-                if (item.CanFix && item.FixAction != null)
-                {
-                    var fixBtn = UnityUtilsUIStyle.CreateButton("Fix", "btn-secondary", () =>
-                    {
-                        item.FixAction();
-                        RunCheck(includeDeepScan: false);
-                    });
-                    fixBtn.style.marginLeft = 8;
-                    actionCol.Add(fixBtn);
-                }
-
-                row.Add(infoCol);
-                row.Add(actionCol);
-                _resultsContainer.Add(row);
-            }
-
-            _statusLabel.text = $"Diagnostic scan completed: {_report.PassCount} passed, {_report.WarningCount} warnings, {_report.ErrorCount} errors.";
+            _overview.Clear();
+            _overview.Add(BootstrapUI.BuildOverview(_status, () => RunCheck(false)));
+            _prefabs.Clear();
+            _prefabs.Add(BootstrapUI.BuildPrefabList(_status));
+            RenderResults();
         }
 
-        private void FixAllIssues()
+        private void RenderResults()
         {
             if (_report == null) return;
+            _errorMetric.text = _report.ErrorCount.ToString();
+            _warnMetric.text = _report.WarningCount.ToString();
+            _infoMetric.text = _report.InfoCount.ToString();
+            _passMetric.text = _report.PassCount.ToString();
+            _errorMetric.style.color = _report.ErrorCount > 0 ? BootstrapUI.Bad : Color.white;
+            _warnMetric.style.color = _report.WarningCount > 0 ? BootstrapUI.Warn : Color.white;
+            _passMetric.style.color = BootstrapUI.Ok;
 
-            var fixable = _report.Items.Where(i => i.CanFix && i.FixAction != null).ToList();
-            if (fixable.Count == 0) return;
+            _health.text = _report.ErrorCount > 0 ? $"✗ Bootstrap will not work correctly: {_report.ErrorCount} error(s) to fix."
+                : _report.WarningCount > 0 ? $"⚠ Works, with {_report.WarningCount} warning(s)."
+                : "✓ Bootstrap is set up correctly." + (_deepScanned ? string.Empty : " Run Full Scan to also check other scenes for leaks.");
+            _health.style.color = _report.ErrorCount > 0 ? BootstrapUI.Bad : _report.WarningCount > 0 ? BootstrapUI.Warn : BootstrapUI.Ok;
 
-            foreach (var item in fixable)
-            {
-                try
-                {
-                    item.FixAction();
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogError($"[BootstrapChecker] Failed to fix '{item.Title}': {ex.Message}");
-                }
-            }
-
-            RunCheck(includeDeepScan: true);
+            _fixAllBtn.SetEnabled(_report.Items.Any(i => i.CanFix && i.FixAction != null));
+            BootstrapUI.RenderDiagnostics(_results, _report, _showPassed, () => RunCheck(false));
+            _statusLabel.text = $"{(_deepScanned ? "Full scan" : "Quick check")}: {_report.ErrorCount} errors, {_report.WarningCount} warnings, " +
+                                $"{_report.InfoCount} info, {_report.PassCount} passed.";
         }
 
-        private static void LocateSettings()
+        private void FixEverything()
         {
-            var settings = BootstrapSceneTools.FindSettings();
-            if (settings != null)
-            {
-                Selection.activeObject = settings;
-                EditorGUIUtility.PingObject(settings);
-            }
-            else
-            {
-                BootstrapSceneTools.CreateSettingsAsset();
-            }
-        }
-
-        private static void OpenBootstrapScene()
-        {
-            var settings = BootstrapSceneTools.FindSettings();
-            if (settings == null) return;
-
-            var scenePath = BootstrapSceneTools.ScenePathFor(settings.BootstrapSceneName);
-            if (File.Exists(scenePath))
-            {
-                if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                {
-                    EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
-                }
-            }
-            else
-            {
-                EditorUtility.DisplayDialog("Open Bootstrap Scene", $"Scene not found at '{scenePath}'. Create it first.", "OK");
-            }
+            if (_report == null) return;
+            BootstrapUI.FixEverything(_report);
+            RunCheck(_deepScanned);
         }
     }
 }
-
