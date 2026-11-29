@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.36.0] - 2026-11-29
+
+### Added
+- locate missing scripts, deeper unused-texture check, revised mobile rules
+
 ## [1.35.1] - 2026-11-28
 
 ### Changed
