@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.38.0] - 2026-11-29
+
+### Added
+- sidebar, Overview/Debug Log/Build Report/Find References tabs, shared diagnostics
+
 ## [1.37.0] - 2026-11-29
 
 ### Added
