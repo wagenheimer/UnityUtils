@@ -112,6 +112,44 @@ namespace Wagenheimer.UnityUtils.Editor
             return $"{paths.Count} {what}: {sample}{(paths.Count > 4 ? " …" : string.Empty)}";
         }
 
+        private const int MaxMeasuredAssets = 300;
+
+        /// <summary>
+        /// Detail lines for an item: every path, the heaviest first, with its size and editor memory, plus a
+        /// total. Measures at most <see cref="MaxMeasuredAssets"/> assets (the rest are listed unmeasured).
+        /// </summary>
+        internal static List<string> DetailLines(IReadOnlyList<string> paths)
+        {
+            var measured = paths.Take(MaxMeasuredAssets).Select(p => (path: p, bytes: MemoryOf(p, out var info), info)).ToList();
+            var total = measured.Sum(m => m.bytes);
+            var lines = measured.OrderByDescending(m => m.bytes)
+                .Select(m => $"{m.path}  ({m.info}{(m.bytes > 0 ? ", " + EditorUtility.FormatBytes(m.bytes) : string.Empty)})")
+                .ToList();
+            lines.AddRange(paths.Skip(MaxMeasuredAssets));
+            if (total > 0)
+                lines.Insert(0, $"Total ≈ {EditorUtility.FormatBytes(total)} in editor memory{(paths.Count > MaxMeasuredAssets ? $" (first {MaxMeasuredAssets})" : string.Empty)} — heaviest first, click a path to select it");
+            return lines;
+        }
+
+        private static long MemoryOf(string path, out string info)
+        {
+            info = string.Empty;
+            var asset = AssetDatabase.LoadMainAssetAtPath(path);
+            switch (asset)
+            {
+                case Texture tex:
+                    info = $"{tex.width}×{tex.height}";
+                    break;
+                case AudioClip clip:
+                    info = $"{clip.length:0.0}s, {clip.channels}ch, {clip.frequency / 1000f:0.#} kHz";
+                    break;
+            }
+            return asset == null ? 0 : UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(asset);
+        }
+
+        internal static UnityEngine.Object FirstAsset(IReadOnlyList<string> paths) =>
+            paths.Count == 0 ? null : AssetDatabase.LoadMainAssetAtPath(paths[0]);
+
         /// <summary>Runs <paramref name="apply"/> for each path inside one asset-editing batch with a cancelable progress bar.</summary>
         internal static int ApplyBatch(string title, IReadOnlyList<string> paths, Func<string, bool> apply)
         {

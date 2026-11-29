@@ -78,28 +78,33 @@ Tools > Wagenheimer > Unity Utils > Check for Updates...
 
 Open the central UI Toolkit dashboard via **`Tools > Wagenheimer > Unity Utils > Dashboard...`**.
 
-The dashboard is structured into the following workspaces:
+The dashboard opens on the last tab you used. A sidebar groups the modules:
 
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│  Unity Utils  v1.9.0                                                   │
-│  Bootstrap Scene Kit, Diagnostics & Optimization Suite                 │
-├────────────────────────────────────────────────────────────────────────┤
-│  [Bootstrap & Diagnostics]  [Project Cleanup]  [Third-Party Slim]      │
-│  [Android & Tools]  [About]                                            │
-├────────────────────────────────────────────────────────────────────────┤
-│  [ 8 Passed ]   [ 0 Warnings ]   [ 0 Errors ]                          │
-│                                                                        │
-│  Bootstrap Diagnostic Engine             [Run Full Scan]  [Fix All]   │
-│  ├─ BootstrapSettings Located                 [PASS]                   │
-│  ├─ Bootstrap Scene Found ('bootstrap')       [PASS]                   │
-│  ├─ Bootstrap Scene in Build Settings (#1)    [PASS]                   │
-│  └─ No Leaking Persistent Prefabs             [PASS]                   │
-│                                                                        │
-│  Bootstrap Scene Operations                                            │
-│  [Locate Settings]  [Rebuild Scene]  [Open Scene]  [Clean Leaks]       │
-└────────────────────────────────────────────────────────────────────────┘
+┌──────────────────┬─────────────────────────────────────────────────────┐
+│ Overview         │  Overview: one tile per module with its state       │
+│ SETUP            │  ┌ Bootstrap ──────────┐ ┌ Mobile Optimizer ──────┐ │
+│   Bootstrap      │  │ ✓ Set up correctly  │ │ ⚠ 3 warning(s)          │ │
+│   Pooling        │  │ [Open]              │ │ [Open]                  │ │
+│   Debug Log      │  └─────────────────────┘ └─────────────────────────┘ │
+│ CLEAN            │  ┌ Build Report ───────┐ ┌ Debug Log ──────────────┐ │
+│   Project Cleanup│  │ Android · 142 MB    │ │ Upload configured       │ │
+│   Third-Party    │  └─────────────────────┘ └─────────────────────────┘ │
+│ OPTIMIZE         │                                                     │
+│   Mobile         │                                                     │
+│   Build Report   │                                                     │
+│   Android        │                                                     │
+│ TOOLS            │                                                     │
+│   Find References│                                                     │
+│   About & Updates│                                                     │
+└──────────────────┴─────────────────────────────────────────────────────┘
 ```
+
+- **Overview**: Bootstrap quick check, last Mobile scan, last build and log settings, with a button to each module.
+- **Debug Log**: AppLogSettings status and editor, log files on this machine, live memory line from AppMemoryGuard.
+- **Build Report**: last player build (`Library/LastBuild.buildreport`): result, size, size by asset type, heaviest assets (filter, ping), slowest steps.
+- **Find References**: everything that points at an asset (dependencies, GUID in any text file, name in code/data). Also **right-click an asset ▸ Find References (Unity Utils)**.
+- Every diagnostic list (Bootstrap, Mobile) uses the same rows: grouped by category, affected assets listed (click to select), **Show** and named fix buttons, and **Fix Everything…** with a preview and *Apply all* / *Safe only*.
 
 ### 1. Bootstrap & Diagnostics
 - **Automated Diagnostic Rules**:
@@ -171,16 +176,19 @@ All commands are grouped under **`Tools > Wagenheimer > Unity Utils`**:
 
 | Menu Command | Description |
 |---|---|
-| **Dashboard...** | Opens the unified UI Toolkit dashboard. |
+| **Dashboard...** | Opens the dashboard on the last tab used (Overview the first time). |
 | **Bootstrap > Run Diagnostic Checker...** | Opens the dashboard directly to the Bootstrap tab. |
 | **Bootstrap > Create Settings Asset** | Creates a default `BootstrapSettings.asset` in `Resources/Wagenheimer/`. |
 | **Bootstrap > Create or Rebuild Bootstrap Scene** | Generates/repopulates the bootstrap scene with configured persistent prefabs. |
 | **Bootstrap > Remove Persistent Prefabs from Other Scenes** | Scans all non-bootstrap scenes and strips duplicated persistent singletons. |
 | **Bootstrap > Remove Persistent Prefabs from Active Scene** | Strips persistent singletons from the currently open scene. |
+| **Debug Log > Open Debug Log...** | Opens the Debug Log tab. |
 | **Debug Log > Create Settings Asset** | Creates `Resources/Wagenheimer/AppLogSettings.asset` (log upload to the AppDeployHub Forge). |
 | **Cleanup > Open Project Cleanup...** | Opens the Project Cleanup Suite in the dashboard. |
 | **Third-Party > Open Third-Party Slimmer...** | Opens the Third-Party Asset Slimmer dashboard tab. |
 | **Optimization > Open Mobile Optimizer...** | Opens the Mobile Optimizer dashboard tab. |
+| **Optimization > Open Build Report...** | Opens the Build Report tab (last player build). |
+| **Find References...** | Opens the Find References tab. Also: Project window right-click ▸ **Find References (Unity Utils)**. |
 | **Android > App Bundle Size Warning > Disable** | Disables Unity's AAB size warning. |
 | **Android > App Bundle Size Warning > Enable** | Enables Unity's AAB size warning. |
 | **Android > App Bundle Size Warning > Toggle** | Toggles the AAB size warning state (shows checkmark). |

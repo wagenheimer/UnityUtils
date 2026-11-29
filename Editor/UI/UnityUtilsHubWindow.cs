@@ -21,22 +21,57 @@ namespace Wagenheimer.UnityUtils.Editor
             MobileOptimizer = 3,
             AndroidTools = 4,
             Pooling = 5,
-            About = 6
+            About = 6,
+            Overview = 7,
+            DebugLog = 8,
+            BuildReport = 9,
+            FindReferences = 10
         }
+
+        /// <summary>Sidebar layout: section title, then (label, tab) entries. Enum values stay stable for callers.</summary>
+        private static readonly (string section, (string label, Tab tab)[] items)[] Navigation =
+        {
+            ("", new[] { ("Overview", Tab.Overview) }),
+            ("SETUP", new[] { ("Bootstrap", Tab.Bootstrap), ("Pooling", Tab.Pooling), ("Debug Log", Tab.DebugLog) }),
+            ("CLEAN", new[] { ("Project Cleanup", Tab.Cleanup), ("Third-Party Slim", Tab.ThirdPartySlimmer) }),
+            ("OPTIMIZE", new[] { ("Mobile Optimizer", Tab.MobileOptimizer), ("Build Report", Tab.BuildReport), ("Android", Tab.AndroidTools) }),
+            ("TOOLS", new[] { ("Find References", Tab.FindReferences), ("About & Updates", Tab.About) })
+        };
+
+        private const string LastTabPref = "Wagenheimer.UnityUtils.Hub.LastTab";
 
         private const string PackageJsonPath = "Packages/com.wagenheimer.unityutils/package.json";
         private const string RepoUrl = "https://github.com/wagenheimer/UnityUtils";
         private const string IssuesUrl = "https://github.com/wagenheimer/UnityUtils/issues";
 
         private string _version = "1.9.0";
-        private Tab _currentTab = Tab.Bootstrap;
+        private Tab _currentTab = Tab.Overview;
         private VisualElement _contentContainer;
-        private Button[] _tabButtons;
+        private readonly System.Collections.Generic.Dictionary<Tab, Button> _tabButtons = new System.Collections.Generic.Dictionary<Tab, Button>();
 
         [MenuItem("Tools/Wagenheimer/Unity Utils/Dashboard...", priority = 31)]
         public static void OpenDashboard()
         {
-            Open(Tab.Bootstrap);
+            var last = EditorPrefs.GetInt(LastTabPref, (int)Tab.Overview);
+            Open(System.Enum.IsDefined(typeof(Tab), last) ? (Tab)last : Tab.Overview);
+        }
+
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Debug Log/Open Debug Log...", priority = 164)]
+        public static void OpenDebugLog()
+        {
+            Open(Tab.DebugLog);
+        }
+
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Optimization/Open Build Report...", priority = 182)]
+        public static void OpenBuildReport()
+        {
+            Open(Tab.BuildReport);
+        }
+
+        [MenuItem("Tools/Wagenheimer/Unity Utils/Find References...", priority = 186)]
+        public static void OpenFindReferences()
+        {
+            Open(Tab.FindReferences);
         }
 
         [MenuItem("Tools/Wagenheimer/Unity Utils/Cleanup/Open Project Cleanup...", priority = 171)]
@@ -104,43 +139,73 @@ namespace Wagenheimer.UnityUtils.Editor
             // Header Banner
             var header = UnityUtilsUIStyle.CreateHeader(
                 "Unity Utils",
-                "Bootstrap Scene Kit, Diagnostics & Optimization Suite",
+                "Setup, cleanup and optimization tools for Unity projects",
                 _version);
             root.Add(header);
 
-            // Tab Bar
-            var tabToolbar = new VisualElement();
-            tabToolbar.AddToClassList("tab-toolbar");
+            // Sidebar + content
+            var body = new VisualElement();
+            body.style.flexDirection = FlexDirection.Row;
+            body.style.flexGrow = 1;
+            body.Add(BuildSidebar());
 
-            var tabNames = new[] { "Bootstrap & Diagnostics", "Project Cleanup", "Third-Party Slim", "Mobile Optimizer", "Android & Tools", "Pooling & Migration", "About & Updates" };
-            _tabButtons = new Button[tabNames.Length];
-
-            for (var i = 0; i < tabNames.Length; i++)
-            {
-                var tabIndex = (Tab)i;
-                var btn = new Button(() => SwitchTab(tabIndex))
-                {
-                    text = tabNames[i]
-                };
-                btn.AddToClassList("tab-button");
-                _tabButtons[i] = btn;
-                tabToolbar.Add(btn);
-            }
-            root.Add(tabToolbar);
-
-            // Content Area
             _contentContainer = new VisualElement();
             _contentContainer.AddToClassList("tab-content");
-            root.Add(_contentContainer);
+            _contentContainer.style.flexGrow = 1;
+            _contentContainer.style.flexShrink = 1;
+            body.Add(_contentContainer);
+            root.Add(body);
 
             rootVisualElement.Add(root);
 
             RenderActiveTab();
         }
 
+        private VisualElement BuildSidebar()
+        {
+            var sidebar = new ScrollView();
+            sidebar.style.width = 168;
+            sidebar.style.flexShrink = 0;
+            sidebar.style.paddingRight = 8;
+            sidebar.style.marginRight = 8;
+            sidebar.style.borderRightWidth = 1;
+            sidebar.style.borderRightColor = new Color(1, 1, 1, 0.08f);
+            _tabButtons.Clear();
+
+            foreach (var (section, items) in Navigation)
+            {
+                if (!string.IsNullOrEmpty(section))
+                {
+                    var header = new Label(section);
+                    header.style.fontSize = 10;
+                    header.style.color = new Color(0.55f, 0.57f, 0.63f);
+                    header.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    header.style.marginTop = 10;
+                    header.style.marginBottom = 2;
+                    header.style.paddingLeft = 6;
+                    sidebar.Add(header);
+                }
+
+                foreach (var (label, tab) in items)
+                {
+                    var btn = new Button(() => SwitchTab(tab)) { text = label };
+                    btn.AddToClassList("tab-button");
+                    btn.style.unityTextAlign = TextAnchor.MiddleLeft;
+                    btn.style.marginLeft = btn.style.marginRight = 0;
+                    btn.style.marginBottom = 2;
+                    btn.style.flexGrow = 0;
+                    btn.style.paddingTop = btn.style.paddingBottom = 6;
+                    _tabButtons[tab] = btn;
+                    sidebar.Add(btn);
+                }
+            }
+            return sidebar;
+        }
+
         public void SwitchTab(Tab tab)
         {
             _currentTab = tab;
+            EditorPrefs.SetInt(LastTabPref, (int)tab);
             RenderActiveTab();
         }
 
@@ -152,15 +217,12 @@ namespace Wagenheimer.UnityUtils.Editor
             _contentContainer.Clear();
 
             // Update Tab Button active classes
-            if (_tabButtons != null)
+            foreach (var pair in _tabButtons)
             {
-                for (var i = 0; i < _tabButtons.Length; i++)
-                {
-                    if (i == (int)_currentTab)
-                        _tabButtons[i].AddToClassList("tab-button-active");
-                    else
-                        _tabButtons[i].RemoveFromClassList("tab-button-active");
-                }
+                if (pair.Key == _currentTab)
+                    pair.Value.AddToClassList("tab-button-active");
+                else
+                    pair.Value.RemoveFromClassList("tab-button-active");
             }
 
             switch (_currentTab)
@@ -185,6 +247,18 @@ namespace Wagenheimer.UnityUtils.Editor
                     break;
                 case Tab.About:
                     _contentContainer.Add(BuildAboutView());
+                    break;
+                case Tab.Overview:
+                    _contentContainer.Add(new OverviewView(SwitchTab));
+                    break;
+                case Tab.DebugLog:
+                    _contentContainer.Add(new DebugLogView());
+                    break;
+                case Tab.BuildReport:
+                    _contentContainer.Add(new BuildReportView());
+                    break;
+                case Tab.FindReferences:
+                    _contentContainer.Add(new FindReferencesView());
                     break;
             }
         }
@@ -324,6 +398,9 @@ namespace Wagenheimer.UnityUtils.Editor
             AddModuleItem(modulesBody, "Mobile Optimizer", "Audits build textures, audio and Android settings against mobile best practices (crunch, ASTC overrides, size caps, audio streaming, ETC1/ARMv7) with one-click fixes.");
             AddModuleItem(modulesBody, "Pooling System", "Modern, source-compatible PoolManager replacement with O(1) lookups, allocation-free scheduling, UI Toolkit inspector, runtime overlay and automatic legacy migration with backups.");
             AddModuleItem(modulesBody, "Android Tools", "Quick inspection and toggling of the AAB 200MB size threshold warning.");
+            AddModuleItem(modulesBody, "Build Report", "Size by type, heaviest assets and slowest steps of the last player build.");
+            AddModuleItem(modulesBody, "Find References", "Where an asset is used: dependencies, GUID in any text file and name in code/data. Also on the Project window's right-click menu.");
+            AddModuleItem(modulesBody, "Debug Log", "Device log file with upload to the Forge, DEBUG panel and low-memory guard.");
 
             scroll.Add(modulesCard);
 

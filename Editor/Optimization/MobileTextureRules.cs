@@ -147,6 +147,8 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 Id = id,
                 Title = title,
+                Details = MobileAssetOptimizer.DetailLines(paths),
+                PingTarget = MobileAssetOptimizer.FirstAsset(paths),
                 Description = $"{MobileAssetOptimizer.Summarize(paths, "texture(s)")}\n{why}",
                 Severity = severity,
                 Category = "Textures",
@@ -173,6 +175,8 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 Id = $"tex-restore-{platform}",
                 Title = title,
+                Details = MobileAssetOptimizer.DetailLines(paths),
+                PingTarget = MobileAssetOptimizer.FirstAsset(paths),
                 Description = $"{MobileAssetOptimizer.Summarize(paths, "texture(s)")}\n" +
                               $"Their {label} override is smaller than the source and the {maxSize}px cap — often left by an older, stricter pass. " +
                               "Restoring brings back sharpness (and memory: 4x per size step). Manual: not part of Fix All.",
@@ -200,6 +204,8 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 Id = "tex-sprite-mipmaps",
                 Title = "Sprites with mipmaps enabled",
+                Details = MobileAssetOptimizer.DetailLines(paths),
+                PingTarget = MobileAssetOptimizer.FirstAsset(paths),
                 Description = $"{MobileAssetOptimizer.Summarize(paths, "sprite(s)")}\nUI/2D sprites are drawn at screen size: mipmaps only add ~33% memory. " +
                               "Keep them only on sprites shown strongly scaled down (zoomed-out world art).",
                 Severity = DiagnosticSeverity.Warning,
@@ -225,6 +231,8 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 Id = "tex-readwrite",
                 Title = "Textures with Read/Write enabled",
+                Details = MobileAssetOptimizer.DetailLines(paths),
+                PingTarget = MobileAssetOptimizer.FirstAsset(paths),
                 Description = $"{MobileAssetOptimizer.Summarize(paths, "texture(s)")}\nRead/Write keeps a second, CPU-side copy of every pixel: " +
                               "double memory. Only code calling GetPixel(s)/SetPixels or Texture2D.Apply on them needs it — " +
                               "check before fixing (manual: not part of Fix All).",

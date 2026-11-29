@@ -20,6 +20,14 @@ name: UnityUtils
 ## [Unreleased]
 
 ### Added
+- dashboard: **sidebar navigation** grouped into Setup (Bootstrap, Pooling, Debug Log), Clean (Project Cleanup, Third-Party Slim), Optimize (Mobile Optimizer, Build Report, Android) and Tools (Find References, About); the dashboard reopens on the last tab used
+- dashboard: **Overview** tab — one tile per module with its state (Bootstrap quick check, last Mobile scan, last build, log settings) and an Open button
+- dashboard: **Debug Log** tab — AppLogSettings status and inline editor, release-build and upload-key warnings, log files on this machine, live AppMemoryGuard memory line
+- dashboard: **Build Report** tab — last player build result, size and duration, size by asset type, heaviest assets (filter, top 50–1000, ping), slowest build steps
+- dashboard: **Find References** tab for any asset (dependencies, GUID in any text file, name in code and data files), also on the Project window's right-click menu
+- mobile optimizer: project settings audit — incremental GC, multithreaded rendering, Strip Engine Code, managed stripping disabled, Android Optimized Frame Pacing, physics Fixed Timestep, Prebake Collision Meshes
+- mobile optimizer: every item lists all affected assets, heaviest first, with size and editor memory and a total (click a path to select it); **Show** selects the first one
+- shared `DiagnosticsUI`: the Bootstrap and Mobile tabs now render diagnostics the same way (grouped by category with issue counts, collapsible asset lists, named fix buttons, *Fix Everything…* with preview and *Apply all* / *Safe only*)
 - bootstrap: **custom inspector for BootstrapSettings** — health summary, runtime-loading status, scene picker (writes the scene name), Build Settings position and order, per-prefab status chips (in scene, duplicate, missing scripts, AudioListener/Camera/EventSystem/Canvas), quick-check issues with Fix buttons and *Fix Everything*
 - bootstrap: dashboard tab redesigned — Setup overview, persistent prefab table with Ping/Edit, diagnostics grouped by category with Show and named fix buttons, *Show passed* toggle, *Fix Everything* (previews the fixes, *Apply all* or *Safe only*, re-checks between passes)
 - bootstrap: new checks — several settings assets, settings in a Resources path the loader never asks for, scenes sharing the bootstrap name, prefabs listed but not in the bootstrap scene (fix: **Add Missing Prefabs**, keeps the scene's own edits), prefabs in the scene but not listed, duplicate entries, non-prefab entries, missing scripts in persistent prefabs, several AudioListeners/EventSystems, AudioListener not on the first entry (fix: move to top), persistent cameras; the leak scan now names the prefabs found in each scene
@@ -29,6 +37,8 @@ name: UnityUtils
 - mobile optimizer: Read/Write enabled textures, uncompressed overrides, textures imported below their size (restore after an older 1024 pass), stereo SFX, Android Mono backend, ASTC missing from the Android texture formats
 
 ### Changed
+- mobile optimizer: *Fix All Safe Issues* is now *Fix Everything…* (preview; *Safe only* keeps the warnings/errors, *Apply all* also runs the Info items, which still ask one by one)
+- **Dashboard...** opens the Overview the first time instead of the Bootstrap tab
 - bootstrap: editor tools now use the settings asset the runtime loader would load when several exist
 - bootstrap: *Create or Rebuild Bootstrap Scene* asks before recreating an existing scene (hand edits and overrides are lost)
 - bootstrap: a bootstrap scene missing from or disabled in Build Settings is now an error (builds start without persistent objects)

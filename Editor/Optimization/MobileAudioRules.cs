@@ -58,6 +58,8 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 Id = "audio-force-mono",
                 Title = "Stereo sound effects",
+                Details = MobileAssetOptimizer.DetailLines(paths),
+                PingTarget = MobileAssetOptimizer.FirstAsset(paths),
                 Description = $"{MobileAssetOptimizer.Summarize(paths, "clip(s)")}\nShort SFX played through a phone speaker gain nothing from stereo; " +
                               "Force To Mono halves their memory. Leave clips whose stereo image matters (manual: not part of Fix All).",
                 Severity = DiagnosticSeverity.Info,
@@ -120,6 +122,8 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 Id = id,
                 Title = title,
+                Details = MobileAssetOptimizer.DetailLines(paths),
+                PingTarget = MobileAssetOptimizer.FirstAsset(paths),
                 Description = $"{MobileAssetOptimizer.Summarize(paths, "clip(s)")}\n{why}",
                 Severity = severity,
                 Category = "Audio",

@@ -11,6 +11,7 @@ namespace Wagenheimer.UnityUtils.Editor
     {
         public static void AddChecks(DiagnosticReport report, MobileAssetOptimizer.Options options)
         {
+            MobileProjectSettingsRules.AddChecks(report, options);
             if (!options.Android) return;
             AddTextureCompressionFormats(report);
             AddScriptingBackend(report);

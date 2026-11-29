@@ -16,6 +16,12 @@ namespace Wagenheimer.UnityUtils.Editor
         // v2: the default moved from 1024 to 2048; the old key kept 1024 for everyone who had opened the tab.
         private const string MaxSizePref = "Wagenheimer.MobileOptimizer.MaxSize.v2";
 
+        private static readonly string[] CategoryOrder = { "Textures", "Audio", "Project", "Summary" };
+
+        /// <summary>Last scan of any Mobile Optimizer view in this editor session (read by the Overview tab).</summary>
+        internal static DiagnosticReport LastReport { get; private set; }
+        internal static DateTime LastScanTime { get; private set; }
+
         private readonly MobileAssetOptimizer.Options _options = new();
         private DiagnosticReport _report;
         private Label _errorMetric;
@@ -53,7 +59,7 @@ namespace Wagenheimer.UnityUtils.Editor
             toolbar.AddToClassList("action-toolbar");
             toolbar.style.marginTop = 8;
             toolbar.Add(UnityUtilsUIStyle.CreateButton("Scan Build Assets", "btn-primary", RunScan));
-            _fixAllBtn = UnityUtilsUIStyle.CreateButton("Fix All Safe Issues", "btn-success", FixAllSafe);
+            _fixAllBtn = UnityUtilsUIStyle.CreateButton("Fix Everything…", "btn-success", FixAllSafe);
             _fixAllBtn.SetEnabled(false);
             toolbar.Add(_fixAllBtn);
             body.Add(toolbar);
@@ -111,6 +117,8 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 EditorUtility.DisplayProgressBar("Mobile Optimizer", "Resolving build dependencies…", 0.3f);
                 _report = MobileAssetOptimizer.Scan(_options);
+                LastReport = _report;
+                LastScanTime = DateTime.Now;
             }
             finally
             {
@@ -128,48 +136,9 @@ namespace Wagenheimer.UnityUtils.Editor
             _errorMetric.style.color = _report.ErrorCount > 0 ? new StyleColor(new Color(1f, 0.35f, 0.35f)) : new StyleColor(Color.white);
             _warnMetric.style.color = _report.WarningCount > 0 ? new StyleColor(new Color(1f, 0.7f, 0.2f)) : new StyleColor(Color.white);
 
-            foreach (var item in _report.Items.OrderByDescending(i => i.Severity))
-                _results.Add(BuildRow(item));
-
-            _fixAllBtn.SetEnabled(_report.Items.Any(IsSafeFix));
+            DiagnosticsUI.Render(_results, _report, showPassed: true, afterFix: RunScan, CategoryOrder);
+            _fixAllBtn.SetEnabled(_report.Items.Any(i => i.CanFix && i.FixAction != null));
             _status.text = $"Scan completed: {_report.ErrorCount} errors, {_report.WarningCount} warnings, {_report.InfoCount} info.";
-        }
-
-        private VisualElement BuildRow(DiagnosticItem item)
-        {
-            var row = new VisualElement();
-            row.AddToClassList("diag-row");
-
-            var info = new VisualElement();
-            info.AddToClassList("diag-info");
-            var title = new Label($"[{item.Category}] {item.Title}");
-            title.AddToClassList("diag-title");
-            var desc = new Label(item.Description);
-            desc.AddToClassList("diag-desc");
-            desc.style.whiteSpace = WhiteSpace.Normal;
-            info.Add(title);
-            info.Add(desc);
-
-            var actions = new VisualElement();
-            actions.AddToClassList("diag-actions");
-            actions.Add(UnityUtilsUIStyle.CreateBadge(item.Severity.ToString().ToUpperInvariant(), item.Severity switch
-            {
-                DiagnosticSeverity.Pass => "badge-pass",
-                DiagnosticSeverity.Warning => "badge-warning",
-                DiagnosticSeverity.Error => "badge-error",
-                _ => "badge-info"
-            }));
-
-            if (item.CanFix && item.FixAction != null)
-            {
-                var fix = UnityUtilsUIStyle.CreateButton("Fix", "btn-secondary", () => RunFixes(new[] { item }));
-                fix.style.marginLeft = 8;
-                actions.Add(fix);
-            }
-
-            row.Add(info);
-            row.Add(actions);
-            return row;
         }
 
         private static bool IsSafeFix(DiagnosticItem item) =>
@@ -178,28 +147,8 @@ namespace Wagenheimer.UnityUtils.Editor
         private void FixAllSafe()
         {
             if (_report == null) return;
-            var items = _report.Items.Where(IsSafeFix).ToArray();
-            if (items.Length == 0) return;
-            if (!EditorUtility.DisplayDialog("Fix All Safe Issues",
-                    $"Apply {items.Length} fix(es)? Textures and audio are reimported — this can take several minutes on a large project.",
-                    "Apply", "Cancel"))
-                return;
-            RunFixes(items);
-        }
-
-        private void RunFixes(DiagnosticItem[] items)
-        {
-            foreach (var item in items)
-            {
-                try
-                {
-                    item.FixAction();
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogError($"[MobileOptimizer] Failed to fix '{item.Title}': {ex.Message}");
-                }
-            }
+            // One pass: a rescan resolves the whole build graph. Info items (device reach, Read/Write…) ask on their own.
+            DiagnosticsUI.FixEverything(_report, rescan: null, "Mobile Optimizer", maxPasses: 1, safeOnly: IsSafeFix);
             RunScan();
         }
 
