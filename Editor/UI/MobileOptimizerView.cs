@@ -12,8 +12,9 @@ namespace Wagenheimer.UnityUtils.Editor
     /// </summary>
     public class MobileOptimizerView : VisualElement
     {
-        private static readonly int[] MaxSizes = { 512, 1024, 2048 };
-        private const string MaxSizePref = "Wagenheimer.MobileOptimizer.MaxSize";
+        private static readonly int[] MaxSizes = { 1024, 2048, 4096 };
+        // v2: the default moved from 1024 to 2048; the old key kept 1024 for everyone who had opened the tab.
+        private const string MaxSizePref = "Wagenheimer.MobileOptimizer.MaxSize.v2";
 
         private readonly MobileAssetOptimizer.Options _options = new();
         private DiagnosticReport _report;
@@ -26,7 +27,8 @@ namespace Wagenheimer.UnityUtils.Editor
 
         public MobileOptimizerView()
         {
-            _options.MaxTextureSize = EditorPrefs.GetInt(MaxSizePref, 1024);
+            _options.MaxTextureSize = EditorPrefs.GetInt(MaxSizePref, 2048);
+            if (Array.IndexOf(MaxSizes, _options.MaxTextureSize) < 0) _options.MaxTextureSize = 2048;
             BuildUI();
         }
 
@@ -209,9 +211,13 @@ namespace Wagenheimer.UnityUtils.Editor
             AddPractice(body, "No crunch on mobile",
                 "Crunch shrinks the download but is decompressed on the CPU when a scene loads. ASTC without crunch loads much faster.");
             AddPractice(body, "ASTC with a per-platform override",
-                "ASTC 6x6 for colour/mask maps, 5x5 for normal maps, 4x4 for UI sprites. Without an override the project default applies (often legacy ETC).");
-            AddPractice(body, "Cap texture size (1024 for 3D)",
-                "4096 textures from asset-store packs are built for PC. On a phone, 1024 is usually indistinguishable and 16x smaller than 4096.");
+                "ASTC 4x4 for UI sprites up to 1024px (sharp edges), 6x6 for big sprites/backgrounds and colour/mask maps, 5x5 for normal maps. " +
+                "Without an override the project default applies (often legacy ETC). Uncompressed only for pixel art.");
+            AddPractice(body, "Cap texture size at 2048",
+                "2048 covers full-screen art on current phones and tablets. 4096 textures from asset-store packs are built for PC: 4x the memory of 2048. " +
+                "Pick 1024 for small 3D props or low-end targets. Textures an older, stricter pass shrank can be restored (Info item).");
+            AddPractice(body, "Read/Write off",
+                "Read/Write keeps a CPU copy of the pixels next to the GPU one: double memory. Only textures your code reads pixel by pixel need it.");
             AddPractice(body, "No mipmaps on sprites/UI",
                 "Sprites are drawn at screen size; mipmaps only add ~33% memory. Keep mipmaps on 3D textures.");
             AddPractice(body, "Pack UI sprites in Sprite Atlases",
@@ -220,6 +226,8 @@ namespace Wagenheimer.UnityUtils.Editor
                 "Music, ambience and voice (>= 20 s) stream with Load In Background; SFX stay Compressed In Memory at 22 kHz; avoid Decompress On Load above ~1 MB.");
             AddPractice(body, "Android: ASTC + ETC2, not ETC1",
                 "With min SDK 24+ every device supports ETC2. ETC1 adds a full extra texture import per build and looks worse.");
+            AddPractice(body, "Android: IL2CPP",
+                "Google Play requires 64-bit builds, which need IL2CPP; it is also faster at runtime than Mono.");
             AddPractice(body, "Android: consider arm64 only",
                 "ARMv7 doubles IL2CPP compile time and package size for a shrinking share of devices — decide from your Play Console audience.");
             AddPractice(body, "Measure on a device",

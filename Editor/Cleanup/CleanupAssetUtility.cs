@@ -239,6 +239,15 @@ namespace Wagenheimer.UnityUtils.Editor
         public bool IsScene;
         public bool IsPrefab;
         public int Count;
+
+        /// <summary>
+        /// GameObject inside the scene/prefab, as sibling indexes from the root ("2/0/5"). When set the UI offers
+        /// "Select", which opens the scene or prefab and selects that exact object.
+        /// </summary>
+        public string ObjectPath;
+
+        /// <summary>Items listed for review only: the bulk fix leaves them alone (e.g. a texture loaded by a computed name).</summary>
+        public bool NeedsReview;
     }
 
     /// <summary>

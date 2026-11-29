@@ -117,27 +117,20 @@ namespace Wagenheimer.UnityUtils.Editor
                 Details = new List<string>(),
                 Items = new List<CleanupIssueItem>()
             };
+            MissingScriptLocator.BeginScan();
 
             yield return ProjectSweep.Run(progress, "Scanning missing scripts",
                 (scenePath, scene) =>
                 {
-                    var affectedObjects = new List<string>();
-                    var count = FindMissingInScene(scene, affectedObjects);
+                    int count = 0;
+                    foreach (var root in scene.GetRootGameObjects())
+                        count += Collect(root, scenePath, true, scan.Items);
+
                     if (count > 0)
                     {
                         scan.MissingScriptCount += count;
                         scan.AffectedScenesCount++;
                         scan.Details.Add($"[Scene] {scenePath}: {count} missing script(s)");
-                        scan.Items.Add(new CleanupIssueItem
-                        {
-                            AssetPath = scenePath,
-                            TargetName = scene.name,
-                            Description = $"{count} missing script component(s) on: {string.Join(", ", affectedObjects.Distinct())}",
-                            Category = "MissingScript",
-                            IsScene = true,
-                            IsPrefab = false,
-                            Count = count
-                        });
                     }
 
                     return false;
@@ -147,27 +140,51 @@ namespace Wagenheimer.UnityUtils.Editor
                     var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
                     if (prefab == null) return;
 
-                    var affectedObjects = new List<string>();
-                    var count = FindMissingInHierarchy(prefab, affectedObjects);
+                    var count = Collect(prefab, prefabPath, false, scan.Items);
                     if (count <= 0) return;
 
                     scan.MissingScriptCount += count;
                     scan.AffectedPrefabsCount++;
                     scan.Details.Add($"[Prefab] {prefabPath}: {count} missing script(s)");
-                    scan.Items.Add(new CleanupIssueItem
-                    {
-                        AssetPath = prefabPath,
-                        TargetName = prefab.name,
-                        Description = $"{count} missing script component(s) on: {string.Join(", ", affectedObjects.Distinct())}",
-                        Category = "MissingScript",
-                        IsScene = false,
-                        IsPrefab = true,
-                        Count = count
-                    });
                 },
                 saveScenes: false);
 
+            foreach (var item in scan.Items)
+                scan.Details.Add($"  {item.AssetPath} → {item.TargetName}: {item.Description}");
+
             done(scan);
+        }
+
+        /// <summary>One item per GameObject with missing scripts: where it is and which scripts they were.</summary>
+        private static int Collect(GameObject go, string containerPath, bool isScene, List<CleanupIssueItem> items)
+        {
+            int total = 0;
+            var count = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
+            if (count > 0)
+            {
+                total += count;
+                var names = MissingScriptLocator.Describe(go, containerPath, out string origin);
+                string scripts = names.Count == 0
+                    ? "script not identified"
+                    : string.Join("; ", names) + (names.Count < count ? $"; +{count - names.Count} not identified" : string.Empty);
+
+                items.Add(new CleanupIssueItem
+                {
+                    AssetPath = containerPath,
+                    TargetName = MissingScriptLocator.HierarchyPath(go),
+                    Description = $"{MissingScriptLocator.HierarchyPath(go)} — {count} missing: {scripts}" +
+                                  (origin != null ? $" (comes from prefab {origin}: fix it there)" : string.Empty),
+                    Category = "MissingScript",
+                    IsScene = isScene,
+                    IsPrefab = !isScene,
+                    Count = count,
+                    ObjectPath = MissingScriptLocator.IndexPath(go)
+                });
+            }
+
+            for (int i = 0; i < go.transform.childCount; i++)
+                total += Collect(go.transform.GetChild(i).gameObject, containerPath, isScene, items);
+            return total;
         }
 
         public static CleanResult CleanAllScenes()
@@ -237,31 +254,6 @@ namespace Wagenheimer.UnityUtils.Editor
                 saveScenes: false);
 
             done(result);
-        }
-
-        private static int FindMissingInScene(Scene scene, List<string> affectedObjects)
-        {
-            var count = 0;
-            foreach (var root in scene.GetRootGameObjects())
-            {
-                count += FindMissingInHierarchy(root, affectedObjects);
-            }
-            return count;
-        }
-
-        private static int FindMissingInHierarchy(GameObject go, List<string> affectedObjects)
-        {
-            var count = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
-            if (count > 0)
-            {
-                affectedObjects.Add(go.name);
-            }
-
-            for (int i = 0; i < go.transform.childCount; i++)
-            {
-                count += FindMissingInHierarchy(go.transform.GetChild(i).gameObject, affectedObjects);
-            }
-            return count;
         }
 
         public static int CleanScene(Scene scene)

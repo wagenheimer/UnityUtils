@@ -13,8 +13,9 @@ namespace Wagenheimer.UnityUtils.Editor
     /// editing .meta files.
     ///
     /// Rules distilled from real projects: crunch is decompressed on the CPU at load time (slow scene loads);
-    /// textures without a mobile override fall back to the project default (often legacy ETC); 3D textures
-    /// above 1024 px rarely pay off on a phone screen; long audio should stream; ETC1 is useless on min SDK 24+.
+    /// textures without a mobile override fall back to the project default (often legacy ETC); textures
+    /// above 2048 px rarely pay off on a phone screen; Read/Write doubles texture memory; long audio should stream;
+    /// ETC1 is useless on min SDK 24+; Google Play needs 64-bit, so IL2CPP.
     /// </summary>
     public static class MobileAssetOptimizer
     {
@@ -34,7 +35,8 @@ namespace Wagenheimer.UnityUtils.Editor
 
         public sealed class Options
         {
-            public int MaxTextureSize = 1024;
+            /// <summary>2048: full-screen art on today's phones/tablets needs it; 4096 is PC territory (16 MB+ even compressed).</summary>
+            public int MaxTextureSize = 2048;
             public bool Android = true;
             public bool IOS = true;
 

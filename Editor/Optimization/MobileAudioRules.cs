@@ -41,6 +41,41 @@ namespace Wagenheimer.UnityUtils.Editor
                                  && PcmBytes(c.clip) > MobileAssetOptimizer.DecompressOnLoadMaxBytes)
                     .Select(c => c.path).ToList(),
                 platform);
+
+            if (platform == MobileAssetOptimizer.AndroidPlatform)
+                AddForceMonoItem(report, infos);
+        }
+
+        /// <summary>Stereo SFX on a phone speaker: half the memory as mono. Info, because panned/stereo effects change.</summary>
+        private static void AddForceMonoItem(DiagnosticReport report, List<(string path, AudioImporter importer, AudioClip clip)> infos)
+        {
+            var paths = infos.Where(c => c.clip.channels > 1 && !c.importer.forceToMono
+                                         && c.clip.length < MobileAssetOptimizer.StreamingThresholdSeconds)
+                .Select(c => c.path).ToList();
+            if (paths.Count == 0) return;
+
+            report.Items.Add(new DiagnosticItem
+            {
+                Id = "audio-force-mono",
+                Title = "Stereo sound effects",
+                Description = $"{MobileAssetOptimizer.Summarize(paths, "clip(s)")}\nShort SFX played through a phone speaker gain nothing from stereo; " +
+                              "Force To Mono halves their memory. Leave clips whose stereo image matters (manual: not part of Fix All).",
+                Severity = DiagnosticSeverity.Info,
+                Category = "Audio",
+                CanFix = true,
+                FixAction = () =>
+                {
+                    if (!EditorUtility.DisplayDialog("Force To Mono", $"Force {paths.Count} short clip(s) to mono?", "Apply", "Cancel"))
+                        return;
+                    MobileAssetOptimizer.ApplyBatch("Force SFX to mono", paths, path =>
+                    {
+                        if (AssetImporter.GetAtPath(path) is not AudioImporter importer || importer.forceToMono) return false;
+                        importer.forceToMono = true;
+                        importer.SaveAndReimport();
+                        return true;
+                    });
+                }
+            });
         }
 
         private static AudioImporterSampleSettings Effective(AudioImporter importer, string platform) =>

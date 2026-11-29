@@ -9,7 +9,14 @@ name: UnityUtils
 
 ## [Unreleased]
 
+### Added
+- cleanup / missing scripts: one row per GameObject with its hierarchy path, a **Select GO** button (opens the scene or prefab, selects, pings and frames the object) and the original script name (from the serialized class identifier, the .meta files in package cache and backups, or git history); objects whose missing script comes from a prefab point to that prefab
+- cleanup / unused textures: **Deep check** button per texture (reverse dependencies of every asset including packages, GUID in any text file, name in scripts and data files)
+- mobile optimizer: Read/Write enabled textures, uncompressed overrides, textures imported below their size (restore after an older 1024 pass), stereo SFX, Android Mono backend, ASTC missing from the Android texture formats
+
 ### Changed
+- cleanup / unused textures: the scan now also uses Unity's dependency graph, every .meta file, Project Settings, data files (atlas/JSON/XML/CSV/plist/fnt) and USS `guid=` references; textures whose name matches a prefix the code builds at runtime (`"icon_" + id`) are flagged for review and left out of the bulk move
+- mobile optimizer: default max texture size is now **2048** (choices 1024/2048/4096; the old saved 1024 is reset once); sprites up to 1024 px use ASTC 4x4, larger sprites 6x6
 - menu: the package's items now sit on a fixed alphabetical slot under **Tools ▸ Wagenheimer** (Package Hub first, Check for Updates last); internal order unchanged
 - *Debug Log ▸ Create Settings* moved from a separate top-level **Wagenheimer** menu to **Tools ▸ Wagenheimer ▸ Unity Utils ▸ Debug Log ▸ Create Settings Asset**
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -1837,16 +1838,35 @@ namespace Wagenheimer.UnityUtils.Editor
 
                 var descLabel = new Label(item.Description);
                 descLabel.AddToClassList("item-desc");
+                if (item.NeedsReview) descLabel.style.color = new Color(0.95f, 0.75f, 0.3f);
 
                 content.Add(pathLabel);
                 content.Add(descLabel);
                 row.Add(content);
 
                 var assetPath = item.AssetPath;
+                if (!string.IsNullOrEmpty(item.ObjectPath))
+                {
+                    var objectPath = item.ObjectPath;
+                    var isScene = item.IsScene;
+                    var selectBtn = new Button(() => MissingScriptLocator.Select(assetPath, objectPath, isScene)) { text = "Select GO" };
+                    selectBtn.tooltip = "Open the " + (isScene ? "scene" : "prefab") + ", then select, ping and frame this GameObject.";
+                    selectBtn.AddToClassList("btn-ping");
+                    row.Add(selectBtn);
+                }
+
                 var pingBtn = new Button(() => CleanupAssetUtility.PingAsset(assetPath));
                 pingBtn.text = "Show in Project";
                 pingBtn.AddToClassList("btn-ping");
                 row.Add(pingBtn);
+
+                if (item.Category == "Unused texture")
+                {
+                    var deepBtn = new Button(() => DeepCheckTexture(assetPath)) { text = "Deep check" };
+                    deepBtn.tooltip = "Slow, thorough search: reverse dependencies of every asset (packages too), the GUID in any text file, and the file name in scripts and data files.";
+                    deepBtn.AddToClassList("btn-ping");
+                    row.Add(deepBtn);
+                }
 
                 if (!string.IsNullOrEmpty(item.IgnoreScope))
                 {
@@ -1870,6 +1890,26 @@ namespace Wagenheimer.UnityUtils.Editor
             }
 
             panel.Add(listContainer);
+        }
+
+        private static void DeepCheckTexture(string texturePath)
+        {
+            var found = ProjectBloatAudit.FindReferences(texturePath);
+            if (found.Count == 0)
+            {
+                Debug.Log($"[Cleanup] Deep check: no reference to {texturePath} found anywhere.");
+                EditorUtility.DisplayDialog("Deep check",
+                    $"No reference to {System.IO.Path.GetFileName(texturePath)} was found in any asset, package, setting, script or data file.\n\n" +
+                    "It is safe to move to the backup folder (it can still be restored from there).", "OK");
+                return;
+            }
+
+            var report = string.Join("\n", found);
+            Debug.Log($"[Cleanup] Deep check: {found.Count} reference(s) to {texturePath}:\n{report}");
+            EditorUtility.DisplayDialog("Deep check",
+                $"{found.Count} reference(s) to {System.IO.Path.GetFileName(texturePath)} found (full list in the Console):\n\n" +
+                string.Join("\n", found.Take(12)) + (found.Count > 12 ? $"\n… +{found.Count - 12} more" : string.Empty) +
+                "\n\nKeep this texture, or check whether those references are dead too.", "OK");
         }
 
         private void RenderDiffCard(

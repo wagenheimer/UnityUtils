@@ -13,13 +13,57 @@ namespace Wagenheimer.UnityUtils.Editor
         {
             if (!options.Android) return;
             AddTextureCompressionFormats(report);
+            AddScriptingBackend(report);
             AddArmv7(report);
+        }
+
+        private static void AddScriptingBackend(DiagnosticReport report)
+        {
+            var backend = PlayerSettings.GetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android);
+            if (backend == ScriptingImplementation.IL2CPP) return;
+
+            report.Items.Add(new DiagnosticItem
+            {
+                Id = "project-android-il2cpp",
+                Title = "Android: scripting backend is Mono",
+                Description = "Google Play rejects builds without 64-bit code, and arm64 needs IL2CPP. IL2CPP also runs game code faster; " +
+                              "builds take longer. The fix switches to IL2CPP with arm64.",
+                Severity = DiagnosticSeverity.Warning,
+                Category = "Project",
+                CanFix = true,
+                FixAction = () =>
+                {
+                    PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+                    PlayerSettings.Android.targetArchitectures |= AndroidArchitecture.ARM64;
+                    AssetDatabase.SaveAssets();
+                }
+            });
         }
 
         private static void AddTextureCompressionFormats(DiagnosticReport report)
         {
 #if UNITY_2023_1_OR_NEWER
             var formats = PlayerSettings.Android.textureCompressionFormats;
+            if (!formats.Contains(TextureCompressionFormat.ASTC))
+            {
+                report.Items.Add(new DiagnosticItem
+                {
+                    Id = "project-android-tcf-astc",
+                    Title = "Android: ASTC missing from Texture Compression Formats",
+                    Description = $"Current: {string.Join(", ", formats)}. Textures without an override are built in the default format " +
+                                  "(ETC2 is larger and lower quality than ASTC). Recommended: ASTC first, ETC2 as fallback.",
+                    Severity = DiagnosticSeverity.Warning,
+                    Category = "Project",
+                    CanFix = true,
+                    FixAction = () =>
+                    {
+                        PlayerSettings.Android.textureCompressionFormats = new[] { TextureCompressionFormat.ASTC, TextureCompressionFormat.ETC2 };
+                        AssetDatabase.SaveAssets();
+                    }
+                });
+                return;
+            }
+
             var hasEtc1 = formats.Contains(TextureCompressionFormat.ETC);
             if (!hasEtc1 || (int)PlayerSettings.Android.minSdkVersion < 24) return;
 

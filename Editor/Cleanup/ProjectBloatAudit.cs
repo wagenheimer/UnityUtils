@@ -52,7 +52,8 @@ namespace Wagenheimer.UnityUtils.Editor
             public HashSet<string> Guids;
         }
 
-        private static readonly Regex GuidRegex = new Regex("guid:\\s*([0-9a-fA-F]{32})", RegexOptions.Compiled);
+        // "guid: x" in YAML, "guid=x" in USS/UXML project:// URLs.
+        private static readonly Regex GuidRegex = new Regex("guid[:=]\\s*([0-9a-fA-F]{32})", RegexOptions.Compiled);
         private static readonly Regex QuotedRegex = new Regex("\"([^\"\\r\\n]{1,200})\"", RegexOptions.Compiled);
 
         #region Sample / demo folders of third-party packs
@@ -169,11 +170,26 @@ namespace Wagenheimer.UnityUtils.Editor
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var asset in yaml) referenced.UnionWith(asset.Guids);
 
-            // Shaders keep their default textures in the .meta file; player settings hold icons and the splash.
-            foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }))
-                AddGuids(AssetDatabase.GUIDToAssetPath(guid) + ".meta", referenced);
+            // Unity's own dependency graph: also sees binary-serialized assets the text scan cannot read.
+            foreach (var dependency in DependenciesOfNonTextures())
+            {
+                var depGuid = AssetDatabase.AssetPathToGUID(dependency);
+                if (!string.IsNullOrEmpty(depGuid)) referenced.Add(depGuid);
+            }
+
+            // .meta files hold references too: shader default textures, script default references
+            // (MonoImporter defaultReferences), model material remaps. Player settings hold icons and the splash.
+            foreach (var meta in Directory.EnumerateFiles("Assets", "*.meta", SearchOption.AllDirectories))
+            {
+                var ext = Path.GetExtension(meta.Substring(0, meta.Length - 5)).ToLowerInvariant();
+                if (!ImageExtensions.Contains(ext)) AddGuids(meta, referenced);
+            }
             foreach (var file in Directory.GetFiles("ProjectSettings", "*.asset"))
                 AddGuids(file, referenced);
+
+            // Data files that name images by file name (Spine/TexturePacker atlases, JSON, XML, CSV).
+            var namedInText = ReadTextDataFiles();
+            var dynamicPrefixes = DynamicNamePrefixes(scripts);
 
             // A Sprite Atlas packs whole folders: referencing the folder GUID uses everything inside it.
             var referencedFolders = new List<string>();
@@ -205,23 +221,156 @@ namespace Wagenheimer.UnityUtils.Editor
                 if (referencedFolders.Any(f => IsUnder(path, f))) continue;
 
                 var name = Path.GetFileNameWithoutExtension(path);
-                if (quoted.Contains(name) || quoted.Contains(path) || quoted.Contains(Path.GetFileName(path))) continue;
+                var fileName = Path.GetFileName(path);
+                if (quoted.Contains(name) || quoted.Contains(path) || quoted.Contains(fileName)) continue;
+                if (namedInText.IndexOf(fileName.ToLowerInvariant(), StringComparison.Ordinal) >= 0) continue;
 
                 var size = SafeSize(path);
+                var prefix = dynamicPrefixes.FirstOrDefault(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+                if (prefix != null)
+                {
+                    // Possibly loaded by a computed name ("icon_" + id): listed, never moved in bulk.
+                    result.Items.Add(new CleanupIssueItem
+                    {
+                        AssetPath = path,
+                        TargetName = fileName,
+                        Description = $"⚠ Review: no reference found, but code builds names starting with \"{prefix}\" ({FormatBytes(size)}). Not moved by the bulk action.",
+                        Category = "Unused texture",
+                        IgnoreScope = CleanupIgnoreList.Textures,
+                        NeedsReview = true,
+                        Count = 1
+                    });
+                    continue;
+                }
+
                 result.Bytes += size;
                 result.MovablePaths.Add(path);
                 result.Items.Add(new CleanupIssueItem
                 {
                     AssetPath = path,
-                    TargetName = Path.GetFileName(path),
-                    Description = $"Texture no scene, prefab, material, animation or script references ({FormatBytes(size)})",
+                    TargetName = fileName,
+                    Description = $"No reference in the dependency graph, YAML, .meta files, Project Settings, data files or code strings ({FormatBytes(size)})",
                     Category = "Unused texture",
                     IgnoreScope = CleanupIgnoreList.Textures,
                     Count = 1
                 });
             }
 
+            int review = result.Items.Count(i => i.NeedsReview);
+            if (review > 0)
+                result.Note = $"{review} texture(s) only flagged for review: code builds file names with a matching prefix.";
             return result;
+        }
+
+        /// <summary>Every direct dependency of the non-image assets in Assets, by Unity's dependency graph.</summary>
+        private static IEnumerable<string> DependenciesOfNonTextures()
+        {
+            var sources = AssetDatabase.GetAllAssetPaths()
+                .Where(p => p.StartsWith("Assets/", StringComparison.Ordinal) &&
+                            !ImageExtensions.Contains(Path.GetExtension(p).ToLowerInvariant()) &&
+                            !AssetDatabase.IsValidFolder(p))
+                .ToArray();
+
+            try { return AssetDatabase.GetDependencies(sources, false); }
+            catch (Exception) { return Array.Empty<string>(); }
+        }
+
+        private static readonly string[] TextDataExtensions = { ".txt", ".json", ".xml", ".atlas", ".csv", ".tsv", ".plist", ".fnt", ".tpsheet" };
+
+        /// <summary>Lowercased contents of the data files that may name images (only files under 2 MB).</summary>
+        private static string ReadTextDataFiles()
+        {
+            var builder = new System.Text.StringBuilder();
+            foreach (var file in Directory.EnumerateFiles("Assets", "*.*", SearchOption.AllDirectories))
+            {
+                if (!TextDataExtensions.Contains(Path.GetExtension(file).ToLowerInvariant())) continue;
+                try
+                {
+                    if (new FileInfo(file).Length > 2 * 1024 * 1024) continue;
+                    builder.Append(File.ReadAllText(file).ToLowerInvariant()).Append('\n');
+                }
+                catch (Exception) { /* Unreadable: skipped. */ }
+            }
+
+            return builder.ToString();
+        }
+
+        private static readonly Regex ConcatPrefix = new Regex("\"([A-Za-z0-9_\\-\\./ ]{2,80})\"\\s*\\+", RegexOptions.Compiled);
+        private static readonly Regex InterpolatedPrefix = new Regex("\\$@?\"([A-Za-z0-9_\\-\\./ ]{2,80})\\{", RegexOptions.Compiled);
+        private static readonly Regex FormatPrefix = new Regex("\"([A-Za-z0-9_\\-\\./ ]{2,80})\\{0", RegexOptions.Compiled);
+
+        /// <summary>File-name prefixes the code completes at runtime ("icon_" + id, $"bg_{n}", "card{0}").</summary>
+        private static List<string> DynamicNamePrefixes(List<AssetText> scripts)
+        {
+            var prefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var script in scripts)
+            {
+                foreach (var regex in new[] { ConcatPrefix, InterpolatedPrefix, FormatPrefix })
+                {
+                    foreach (Match m in regex.Matches(script.Text))
+                    {
+                        var value = m.Groups[1].Value;
+                        var last = value.Substring(value.LastIndexOf('/') + 1);   // "UI/icon_" → "icon_"
+                        if (last.Length >= 3) prefixes.Add(last);
+                    }
+                }
+            }
+
+            return prefixes.OrderByDescending(p => p.Length).ToList();
+        }
+
+        /// <summary>
+        /// Everything that mentions one texture, searched the slow, thorough way: reverse dependencies of every
+        /// asset (packages included), its GUID in any text file of Assets/Packages/ProjectSettings, and its file
+        /// name in scripts and data files. Empty means nothing was found.
+        /// </summary>
+        public static List<string> FindReferences(string texturePath)
+        {
+            var found = new List<string>();
+            var guid = AssetDatabase.AssetPathToGUID(texturePath);
+            var fileName = Path.GetFileName(texturePath);
+            var name = Path.GetFileNameWithoutExtension(texturePath);
+
+            try
+            {
+                var all = AssetDatabase.GetAllAssetPaths().Where(p => p != texturePath && !AssetDatabase.IsValidFolder(p)).ToArray();
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (i % 200 == 0 && EditorUtility.DisplayCancelableProgressBar("Deep check", $"{fileName}: dependencies ({i}/{all.Length})", i / (float)all.Length))
+                        return found;
+                    if (AssetDatabase.GetDependencies(all[i], false).Contains(texturePath))
+                        found.Add($"[dependency] {all[i]}");
+                }
+
+                var roots = new[] { "Assets", "Packages", "ProjectSettings" }.Where(Directory.Exists);
+                foreach (var file in roots.SelectMany(r => Directory.EnumerateFiles(r, "*.*", SearchOption.AllDirectories)))
+                {
+                    var ext = Path.GetExtension(file).ToLowerInvariant();
+                    if (ImageExtensions.Contains(ext) || ext == ".dll" || ext == ".fbx" || ext == ".wav" || ext == ".mp3" || ext == ".ogg") continue;
+                    if (file.EndsWith(fileName + ".meta", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    string text;
+                    try
+                    {
+                        if (new FileInfo(file).Length > 20 * 1024 * 1024) continue;
+                        text = File.ReadAllText(file);
+                    }
+                    catch (Exception) { continue; }
+
+                    var display = file.Replace('\\', '/');
+                    if (!string.IsNullOrEmpty(guid) && text.IndexOf(guid, StringComparison.OrdinalIgnoreCase) >= 0 && !found.Any(f => f.EndsWith(display, StringComparison.Ordinal)))
+                        found.Add($"[guid] {display}");
+                    else if ((ext == ".cs" || TextDataExtensions.Contains(ext)) &&
+                             Regex.IsMatch(text, "\\b" + Regex.Escape(name) + "\\b", RegexOptions.IgnoreCase))
+                        found.Add($"[name \"{name}\"] {display}");
+                }
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+
+            return found;
         }
 
         private static bool IsInProtectedFolder(string path)
