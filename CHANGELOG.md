@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.37.0] - 2026-11-29
+
+### Added
+- redesigned dashboard tab, BootstrapSettings inspector, new checks
+
 ## [1.36.0] - 2026-11-29
 
 ### Added
