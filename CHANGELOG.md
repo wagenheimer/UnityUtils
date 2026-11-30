@@ -27,6 +27,8 @@ name: UnityUtils
 ### Added
 - dashboard: **sidebar navigation** grouped into Setup (Bootstrap, Pooling, Debug Log), Clean (Project Cleanup, Third-Party Slim), Optimize (Mobile Optimizer, Build Report, Android) and Tools (Find References, About); the dashboard reopens on the last tab used
 - dashboard: **Overview** tab — one tile per module with its state (Bootstrap quick check, last Mobile scan, last build, log settings) and an Open button
+- bootstrap: **Persistence** checks — every bootstrap root must survive Single-mode scene loads (DontDestroyOnLoad or a known plugin setting); MasterAudio, Playlist Controllers and the Rewired Input Manager flagged when nested (their own DontDestroyOnLoad is ignored on children); MasterAudio Persist Across Scenes and Log Destroys, duplicate Playlist Controller names (fix keeps one at the root and removes prefab copies), Rewired Don't Destroy On Load and duplicates, Event System under a persisting root
+- dashboard: Overview shows a **Rewired Helper** tile when that package is installed (last Setup Audit counts, scene and time; Open goes to its dashboard), read from SessionState so neither package references the other
 - dashboard: **Debug Log** tab — AppLogSettings status and inline editor, release-build and upload-key warnings, log files on this machine, live AppMemoryGuard memory line
 - dashboard: **Build Report** tab — last player build result, size and duration, size by asset type, heaviest assets (filter, top 50–1000, ping), slowest build steps
 - dashboard: **Find References** tab for any asset (dependencies, GUID in any text file, name in code and data files), also on the Project window's right-click menu

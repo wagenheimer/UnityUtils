@@ -67,11 +67,12 @@ namespace Wagenheimer.UnityUtils.Editor
             CheckBuildSettings(report, status);
             CheckPersistentPrefabs(report, status);
             CheckSceneSync(report, status);
+            BootstrapPersistenceChecks.Run(report, status, includeDeepSceneScan);
             if (includeDeepSceneScan) CheckSceneLeaks(report, status);
             return report;
         }
 
-        private static DiagnosticItem Add(DiagnosticReport report, string id, string category, string title, string description,
+        internal static DiagnosticItem Add(DiagnosticReport report, string id, string category, string title, string description,
             DiagnosticSeverity severity, Action fix = null, string fixLabel = null, UnityEngine.Object ping = null,
             List<string> details = null, bool confirm = false)
         {

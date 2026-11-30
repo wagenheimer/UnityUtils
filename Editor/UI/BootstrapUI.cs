@@ -22,7 +22,7 @@ namespace Wagenheimer.UnityUtils.Editor
         public static readonly Color Neutral = new Color(0.45f, 0.62f, 0.95f);
         public static readonly Color Muted = new Color(0.62f, 0.64f, 0.70f);
 
-        private static readonly string[] CategoryOrder = { "Settings", "Scene", "Build Settings", "Prefabs", "Scene Cleanliness" };
+        private static readonly string[] CategoryOrder = { "Settings", "Scene", "Build Settings", "Prefabs", "Persistence", "Scene Cleanliness" };
 
         /// <summary>Adds the dashboard stylesheet so cards, rows and badges look the same in an inspector.</summary>
         public static void LoadStyles(VisualElement root)
