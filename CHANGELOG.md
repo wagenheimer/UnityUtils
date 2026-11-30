@@ -2,6 +2,12 @@ name: UnityUtils
 
 # Changelog
 
+## [1.39.0] - 2026-11-30
+
+### Added
+- Persistence checks for objects that must survive scene loads
+- Rewired Helper tile on the Overview
+
 ## [1.38.0] - 2026-11-29
 
 ### Added
