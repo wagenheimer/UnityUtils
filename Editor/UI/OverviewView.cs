@@ -60,6 +60,8 @@ namespace Wagenheimer.UnityUtils.Editor
                 DebugLogView.Status(out var logColor), logColor,
                 "Device log file, upload to the Forge, memory guard."));
 
+            AddRewiredHelperTile();
+
             _grid.Add(Tile("Project Cleanup", UnityUtilsHubWindow.Tab.Cleanup, "Run a scan in the tab", BootstrapUI.Muted,
                 "Missing scripts, duplicate AudioListeners, TMP leftovers, unused textures, legacy serialization."));
             _grid.Add(Tile("Third-Party Slim", UnityUtilsHubWindow.Tab.ThirdPartySlimmer, "Run an audit in the tab", BootstrapUI.Muted,
@@ -70,6 +72,37 @@ namespace Wagenheimer.UnityUtils.Editor
                 "PoolManager replacement, live counters, migration from the legacy API."));
         }
 
+        private const string RewiredAuditType = "Wagenheimer.RewiredHelper.Editor.RewiredHelperAudit, Wagenheimer.RewiredHelper.Editor";
+        private const string RewiredAuditSessionKey = "Wagenheimer.RewiredHelper.LastAudit";
+        private const string RewiredDashboardMenu = "Tools/Wagenheimer/Rewired Helper/Dashboard...";
+
+        /// <summary>
+        /// Rewired Helper writes "fails|warnings|info|passed|HH:mm|scene" to SessionState after each audit, so its state shows
+        /// here without UnityUtils referencing that package. Hidden when the package is not installed.
+        /// </summary>
+        private void AddRewiredHelperTile()
+        {
+            if (Type.GetType(RewiredAuditType) == null) return;
+
+            var parts = SessionState.GetString(RewiredAuditSessionKey, string.Empty).Split('|');
+            string status;
+            Color color;
+            if (parts.Length >= 6 && int.TryParse(parts[0], out var fails) && int.TryParse(parts[1], out var warnings))
+            {
+                status = (fails > 0 ? $"✗ {fails} failure(s), {warnings} warning(s)" : warnings > 0 ? $"⚠ {warnings} warning(s)" : "✓ Setup audit passes") +
+                         $" · {parts[5]} at {parts[4]}";
+                color = fails > 0 ? BootstrapUI.Bad : warnings > 0 ? BootstrapUI.Warn : BootstrapUI.Ok;
+            }
+            else
+            {
+                status = "Not audited in this session";
+                color = BootstrapUI.Muted;
+            }
+
+            _grid.Add(Tile("Rewired Helper", () => EditorApplication.ExecuteMenuItem(RewiredDashboardMenu), status, color,
+                "Input Manager, Event System, cursor, Escape routing and pause policy (opens its own dashboard)."));
+        }
+
         private static string HealthText(DiagnosticReport report, string ok) =>
             report.ErrorCount > 0 ? $"✗ {report.ErrorCount} error(s), {report.WarningCount} warning(s)"
             : report.WarningCount > 0 ? $"⚠ {report.WarningCount} warning(s)"
@@ -78,7 +111,10 @@ namespace Wagenheimer.UnityUtils.Editor
         private static Color HealthColor(DiagnosticReport report) =>
             report.ErrorCount > 0 ? BootstrapUI.Bad : report.WarningCount > 0 ? BootstrapUI.Warn : BootstrapUI.Ok;
 
-        private VisualElement Tile(string title, UnityUtilsHubWindow.Tab tab, string status, Color statusColor, string description)
+        private VisualElement Tile(string title, UnityUtilsHubWindow.Tab tab, string status, Color statusColor, string description) =>
+            Tile(title, () => _open(tab), status, statusColor, description);
+
+        private VisualElement Tile(string title, Action open, string status, Color statusColor, string description)
         {
             var card = UnityUtilsUIStyle.CreateCard(title, out var body);
             card.style.width = 300;
@@ -93,10 +129,10 @@ namespace Wagenheimer.UnityUtils.Editor
             body.Add(s);
             body.Add(BootstrapUI.Muted11(description));
 
-            var open = UnityUtilsUIStyle.CreateButton("Open", "btn-secondary", () => _open(tab));
-            open.style.marginTop = 6;
-            open.style.alignSelf = Align.FlexStart;
-            body.Add(open);
+            var openButton = UnityUtilsUIStyle.CreateButton("Open", "btn-secondary", open);
+            openButton.style.marginTop = 6;
+            openButton.style.alignSelf = Align.FlexStart;
+            body.Add(openButton);
             return card;
         }
     }
