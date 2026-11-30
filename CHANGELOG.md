@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.40.0] - 2026-11-30
+
+### Added
+- migrate Unity 6.6 obsolete APIs project-wide and really remove legacy GUI components
+
 ## [1.39.0] - 2026-11-30
 
 ### Added
