@@ -1099,7 +1099,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 issueCount: scan.EditCount + scan.AdvisoryCount,
                 successMsg: $"No obsolete API usage found under {CodeModernizer.ScopeFolder}.",
                 diagTitle: "Obsolete API Usage Found in Code",
-                diagDesc: $"Found {scan.EditCount} change(s) in {scan.AffectedFiles} script(s): obsolete FindObjectOfType / FindObjectsOfType calls and DOTween fields Unity cannot serialize (they get [System.NonSerialized], which matches what Unity already does)." +
+                diagDesc: $"Found {scan.EditCount} change(s) in {scan.AffectedFiles} script(s): obsolete Unity APIs (Find*Object*, supportsImageEffects, UnityWebRequest error flags, Rigidbody2D.isKinematic, ImportPackage, PlayerSettings BuildTargetGroup overloads, playmodeStateChanged) and DOTween fields Unity cannot serialize (they get [System.NonSerialized], which matches what Unity already does)." +
                           (scan.LegacyAnalyticsCalls > 0 ? $" Also {scan.LegacyAnalyticsCalls} call(s) to the deprecated Analytics.CustomEvent (com.unity.analytics): they migrate to GameAnalytics.Track from com.wagenheimer.tracking (Unity Analytics)." : string.Empty) +
                           (truncated ? $" Showing the first {maxRows}." : string.Empty) +
                           (scan.SkippedFiles > 0 ? $" {scan.SkippedFiles} file(s) were skipped (not valid UTF-8)." : string.Empty),
@@ -1120,8 +1120,8 @@ namespace Wagenheimer.UnityUtils.Editor
         private void ConfirmAndFixCode()
         {
             if (!EditorUtility.DisplayDialog("Rewrite Code",
-                    $"This rewrites scripts under '{CodeModernizer.ScopeFolder}': obsolete FindObjectOfType / FindObjectsOfType calls are " +
-                    "migrated, unserializable DOTween fields get [System.NonSerialized] and Analytics.CustomEvent statements move to " +
+                    $"This rewrites scripts under '{CodeModernizer.ScopeFolder}': obsolete Unity API calls are " +
+                    "migrated to their replacements, unserializable DOTween fields get [System.NonSerialized] and Analytics.CustomEvent statements move to " +
                     "GameAnalytics.Track (Unity Analytics, when com.wagenheimer.tracking is installed). Code inside UNITY_* conditional " +
                     "blocks is not changed.\n\nMake sure your work is committed first so you can review the diff. " +
                     "Unity will recompile afterwards.",

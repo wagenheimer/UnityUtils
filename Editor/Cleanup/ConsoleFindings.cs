@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Wagenheimer.UnityUtils.Editor
 {
@@ -27,7 +28,13 @@ namespace Wagenheimer.UnityUtils.Editor
         MissingAnimatorParameter,
 
         /// <summary>"Please remove the CanvasRenderer component from the [X] GameObject" (world-space TextMeshPro).</summary>
-        TmpRedundantCanvasRenderer
+        TmpRedundantCanvasRenderer,
+
+        /// <summary>"GameObject 'X' does not reference component Light. Fixing." (component list repaired on load).</summary>
+        ComponentListRepaired,
+
+        /// <summary>"Error loading the file 'X'. File is either empty or corrupted".</summary>
+        CorruptedAsset
     }
 
     /// <summary>One problem Unity reported on the console while a cleanup task was running.</summary>
@@ -42,7 +49,8 @@ namespace Wagenheimer.UnityUtils.Editor
 
         /// <summary>True when re-saving the asset in the current Unity version makes the message go away.</summary>
         public bool FixableByResave => Kind != ConsoleFindingKind.MissingAnimatorParameter &&
-                                       Kind != ConsoleFindingKind.TmpRedundantCanvasRenderer;
+                                       Kind != ConsoleFindingKind.TmpRedundantCanvasRenderer &&
+                                       Kind != ConsoleFindingKind.CorruptedAsset;
     }
 
     /// <summary>
@@ -81,6 +89,14 @@ namespace Wagenheimer.UnityUtils.Editor
             "^Parameter '(?<name>[^']+)' does not exist\\.",
             RegexOptions.CultureInvariant);
 
+        private static readonly Regex ComponentNotReferenced = new Regex(
+            "^GameObject '(?<obj>[^']+)' does not reference component (?<name>\\w+)\\. Fixing\\.",
+            RegexOptions.CultureInvariant);
+
+        private static readonly Regex CorruptedFile = new Regex(
+            "^Error loading the file '(?<path>[^']+)'\\. File is either empty or corrupted",
+            RegexOptions.CultureInvariant);
+
         /// <summary>Everything captured so far (until fixed or cleared).</summary>
         public static IReadOnlyList<ConsoleFinding> All => Found;
 
@@ -115,6 +131,8 @@ namespace Wagenheimer.UnityUtils.Editor
                 case ConsoleFindingKind.MissingComponentRemoved: return "Objects with a component Unity could not load";
                 case ConsoleFindingKind.MissingComponentCreated: return "Objects missing a required component";
                 case ConsoleFindingKind.TmpRedundantCanvasRenderer: return "World-space TextMeshPro with a redundant CanvasRenderer";
+                case ConsoleFindingKind.ComponentListRepaired: return "Prefabs whose component list Unity repairs on every load";
+                case ConsoleFindingKind.CorruptedAsset: return "Empty or corrupted asset files";
                 default: return "Animator parameters that do not exist";
             }
         }
@@ -126,13 +144,17 @@ namespace Wagenheimer.UnityUtils.Editor
                 case ConsoleFindingKind.OutdatedSerialization:
                     return "Unity upgrades the file in memory every time it is opened and warns about it. Re-saving writes the current format once.";
                 case ConsoleFindingKind.LegacyComponent:
-                    return "The component no longer exists in this Unity version. It is dropped the next time the scene is saved.";
+                    return "The component no longer exists in this Unity version, and saving the scene does not drop it. The fix removes it from the scene file.";
                 case ConsoleFindingKind.MissingComponentRemoved:
                     return "Unity removes the broken component on load. Re-saving makes the removal permanent so the message stops.";
                 case ConsoleFindingKind.MissingComponentCreated:
                     return "Unity recreates the component on load. Re-saving stores it so it is no longer recreated every time.";
                 case ConsoleFindingKind.TmpRedundantCanvasRenderer:
                     return "Remove it with 'Fix All TMP Redundancies' in the TextMesh Pro card; re-saving alone does not help.";
+                case ConsoleFindingKind.ComponentListRepaired:
+                    return "A component is missing from its GameObject's list. Unity repairs it in memory on load; re-saving stores the repair.";
+                case ConsoleFindingKind.CorruptedAsset:
+                    return "Unity cannot read the file. Restore it from version control, or delete it if nothing uses it.";
                 default:
                     return "A script or state machine asks an Animator for a parameter that is not defined. Needs manual attention: add the parameter or fix the name.";
             }
@@ -168,6 +190,14 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 Add(ConsoleFindingKind.MissingAnimatorParameter, CurrentAssetPath(), condition);
             }
+            else if (ComponentNotReferenced.IsMatch(condition))
+            {
+                Add(ConsoleFindingKind.ComponentListRepaired, CurrentAssetPath(), condition);
+            }
+            else if ((match = CorruptedFile.Match(condition)).Success)
+            {
+                Add(ConsoleFindingKind.CorruptedAsset, match.Groups["path"].Value, condition);
+            }
         }
 
         // Some messages do not name the asset; the sweep that opened it set its path as the current detail.
@@ -201,18 +231,23 @@ namespace Wagenheimer.UnityUtils.Editor
         public static IEnumerator FixRoutine(CleanupProgress progress, Action<int> done,
             Func<ConsoleFinding, bool> filter = null)
         {
-            var targets = Found
-                .Where(f => f.FixableByResave && !string.IsNullOrEmpty(f.AssetPath) && (filter == null || filter(f)))
-                .Select(f => f.AssetPath)
-                .Distinct()
-                .Where(path => !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(path)))
+            var selected = Found
+                .Where(f => f.FixableByResave && !string.IsNullOrEmpty(f.AssetPath) && (filter == null || filter(f)) &&
+                            !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(f.AssetPath)))
                 .ToList();
+
+            // Re-saving does not drop a removed built-in component, so those files are edited directly. A file
+            // only goes on to the re-save pass when it also has a finding re-saving does fix.
+            var legacy = selected.Where(f => f.Kind == ConsoleFindingKind.LegacyComponent)
+                .Select(f => f.AssetPath).Distinct().ToList();
+            var targets = selected.Where(f => f.Kind != ConsoleFindingKind.LegacyComponent)
+                .Select(f => f.AssetPath).Distinct().ToList();
 
             var scenes = targets.Where(p => p.EndsWith(".unity", StringComparison.OrdinalIgnoreCase)).ToList();
             var others = targets.Except(scenes).ToList();
             var fixedPaths = new HashSet<string>();
 
-            if (scenes.Count > 0)
+            if (scenes.Count + legacy.Count > 0)
             {
                 if (!CleanupAssetUtility.SaveCurrentScenesIfNeeded())
                 {
@@ -221,11 +256,36 @@ namespace Wagenheimer.UnityUtils.Editor
                     yield break;
                 }
 
-                progress.NextStage("Re-saving scenes reported by Unity", scenes.Count);
                 var setup = EditorSceneManager.GetSceneManagerSetup();
 
                 try
                 {
+                    if (legacy.Count > 0)
+                    {
+                        progress.NextStage("Removing legacy components Unity no longer has", legacy.Count);
+
+                        // A loaded scene would be written back over the edited file: unload them all first.
+                        if (legacy.Any(path => SceneManager.GetSceneByPath(path).isLoaded))
+                            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+                        foreach (var path in legacy)
+                        {
+                            if (progress.CancelRequested) break;
+
+                            progress.Advance(path);
+                            if (LegacyComponentStripper.Strip(path) > 0)
+                                fixedPaths.Add(path);
+                            else
+                                Debug.LogWarning($"[Cleanup] No removable legacy component found in '{path}' " +
+                                                 "(binary-serialized or already clean).");
+
+                            yield return null;
+                        }
+                    }
+
+                    if (scenes.Count > 0 && !progress.CancelRequested)
+                        progress.NextStage("Re-saving scenes reported by Unity", scenes.Count);
+
                     foreach (var path in scenes)
                     {
                         if (progress.CancelRequested) break;

@@ -30,6 +30,12 @@ name: UnityUtils
 
 ## [Unreleased]
 
+### Fixed
+- code modernizer: scans all of Assets by default (third-party code warns too); FindObjectOfType now migrates to FindAnyObjectByType where Unity 6.6 deprecated FindFirstObjectByType, and existing FindFirstObjectByType calls follow
+- code modernizer: new rules for SystemInfo.supportsImageEffects (always-false guards removed), UnityWebRequest.isNetworkError/isHttpError, Rigidbody2D.isKinematic (bodyType), AssetDatabase.ImportPackage (AssetPackage.Package.Import), PlayerSettings BuildTargetGroup overloads and Get/SetScriptingDefineSymbolsForGroup (NamedBuildTarget), EditorApplication.playmodeStateChanged; each runs only when the running Unity marks the old API obsolete
+- cleanup: removed built-in components (GUI Layer, GUI Texture, GUI Text) are now actually removed: the fix edits the scene file, since re-saving keeps components Unity cannot load and the warning came back on every open
+- cleanup: console findings also catch "does not reference component X. Fixing." (prefab re-saved to keep the repair) and empty/corrupted asset files (listed for manual restore)
+
 ### Added
 - dashboard: **sidebar navigation** grouped into Setup (Bootstrap, Pooling, Debug Log), Clean (Project Cleanup, Third-Party Slim), Optimize (Mobile Optimizer, Build Report, Android) and Tools (Find References, About); the dashboard reopens on the last tab used
 - dashboard: **Overview** tab — one tile per module with its state (Bootstrap quick check, last Mobile scan, last build, log settings) and an Open button

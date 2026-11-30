@@ -18,15 +18,18 @@ namespace Wagenheimer.UnityUtils.Editor
     /// skipped by serialization. It gets <c>[System.NonSerialized]</c>, which states what Unity already does.</description></item>
     /// <item><description>Obsolete <c>FindObjectOfType</c>/<c>FindObjectsOfType</c> and the obsolete sort-mode overloads of
     /// <c>FindObjectsByType</c> are migrated to the replacement the installed Unity version offers.</description></item>
+    /// <item><description>Other obsolete Unity APIs (see CodeModernizerRules): FindFirstObjectByType, SystemInfo.supportsImageEffects,
+    /// UnityWebRequest.isNetworkError/isHttpError, Rigidbody2D.isKinematic, AssetDatabase.ImportPackage, PlayerSettings
+    /// BuildTargetGroup overloads and EditorApplication.playmodeStateChanged.</description></item>
     /// <item><description>The deprecated <c>com.unity.analytics</c> API: <c>Analytics.CustomEvent(...)</c> statements are
     /// migrated to <c>Wagenheimer.Tracking.GameAnalytics.Track(...)</c> (Unity Analytics, package
     /// <c>com.wagenheimer.tracking</c>) when that package is installed; otherwise the scan reports what to install.</description></item>
     /// </list>
-    /// Only files under a chosen folder are touched (default: the project's own code), anything inside a
+    /// Only files under a chosen folder are touched (default: all of Assets, third-party code included), anything inside a
     /// <c>UNITY_*</c> conditional compilation block is left alone, and the rewrite is a plain text edit
     /// that is easy to review in version control.
     /// </summary>
-    public static class CodeModernizer
+    public static partial class CodeModernizer
     {
         private sealed class Edit
         {
@@ -105,14 +108,14 @@ namespace Wagenheimer.UnityUtils.Editor
             m.Name == "FindObjectsByType" && m.IsGenericMethodDefinition &&
             m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(FindObjectsInactive));
 
-        /// <summary>The folder whose scripts are scanned and edited. Defaults to Assets/_Game when it exists.</summary>
+        /// <summary>The folder whose scripts are scanned and edited. Defaults to all of Assets: third-party code warns too.</summary>
         public static string ScopeFolder
         {
             get
             {
                 var saved = EditorPrefs.GetString(ScopePreference, string.Empty);
                 if (!string.IsNullOrEmpty(saved)) return saved;
-                return Directory.Exists("Assets/_Game") ? "Assets/_Game" : "Assets";
+                return "Assets";
             }
             set => EditorPrefs.SetString(ScopePreference, (value ?? string.Empty).Replace('\\', '/').TrimEnd('/'));
         }
@@ -121,6 +124,7 @@ namespace Wagenheimer.UnityUtils.Editor
         {
             var scan = new ScanResult { Details = new List<string>(), Items = new List<CleanupIssueItem>() };
             var files = EnumerateScripts();
+            CollectProjectDeclarations(files);
 
             progress.NextStage("Scanning source code", files.Count);
 
@@ -205,6 +209,7 @@ namespace Wagenheimer.UnityUtils.Editor
         {
             var result = new CleanResult { Modifications = new List<CleanupModificationRecord>() };
             var files = EnumerateScripts();
+            CollectProjectDeclarations(files);
 
             progress.NextStage("Rewriting source code", files.Count);
 
@@ -277,6 +282,8 @@ namespace Wagenheimer.UnityUtils.Editor
             if (HasFindFirst)
                 AddFindApiEdits(text, edits, lineStarts, ShouldSkip);
 
+            AddObsoleteApiEdits(text, edits, lineStarts, ShouldSkip);
+
             if (HasGameAnalytics)
                 AddLegacyAnalyticsEdits(text, edits, lineStarts, ShouldSkip);
 
@@ -346,10 +353,10 @@ namespace Wagenheimer.UnityUtils.Editor
         private static void AddFindApiEdits(string text, List<Edit> edits, List<int> lineStarts, Func<int, bool> shouldSkip)
         {
             foreach (Match m in FindObjectGeneric.Matches(text))
-                AddReplace(edits, lineStarts, shouldSkip, m, $"FindFirstObjectByType<{m.Groups["t"].Value.Trim()}>({InactiveArgument(m)})");
+                AddReplace(edits, lineStarts, shouldSkip, m, $"{FindOneMethod}<{m.Groups["t"].Value.Trim()}>({InactiveArgument(m)})");
 
             foreach (Match m in FindObjectByType.Matches(text))
-                AddReplace(edits, lineStarts, shouldSkip, m, $"FindFirstObjectByType({m.Groups["expr"].Value}{InactiveSuffix(m)})");
+                AddReplace(edits, lineStarts, shouldSkip, m, $"{FindOneMethod}({m.Groups["expr"].Value}{InactiveSuffix(m)})");
 
             foreach (Match m in FindObjectsGeneric.Matches(text))
                 AddReplace(edits, lineStarts, shouldSkip, m, $"FindObjectsByType<{m.Groups["t"].Value.Trim()}>({FindObjectsArguments(m)})");
