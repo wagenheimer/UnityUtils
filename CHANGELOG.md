@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.43.0] - 2026-12-01
+
+### Added
+- Unity Upgrade Warnings card fixes outdated ProjectSettings and deprecated packages
+
 ## [1.42.0] - 2026-12-01
 
 ### Added
