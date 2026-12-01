@@ -121,6 +121,13 @@ The dashboard opens on the last tab you used. A sidebar groups the modules:
 ### 2. Project Cleanup Suite
 - **Full Project Audit**: Executes all diagnostic scanners with a single click, providing live counters for audio duplicates, missing scripts, and TMP redundancies.
 - **Dedicated Cleaner Modules**: Individual cards with granular actions for active scenes, all scenes, or project prefabs.
+- **Unity Upgrade Warnings**: reads the warnings Unity prints when the project opens (from the Editor log) and fixes what it safely can:
+  - ProjectSettings saved below the supported version (for example `AudioManager`, `DynamicsManager`) are re-saved.
+  - Deprecated packages are replaced (`com.google.external-dependency-manager` → `com.unity.external-dependency-manager`) or
+    removed (`com.unity.analytics`, `com.unity.services.cloud-diagnostics`) only when no other package depends on them and no
+    script under `Assets` still uses them; what they pulled in (for example `com.unity.services.analytics`) stays in the manifest.
+  - Old External Dependency Manager copies under `Assets` are deleted when the package is installed.
+  - Blocked items say why (for example "required by com.google.play.core"); the Input Manager deprecation is reported, not changed.
 
 ### 3. Third-Party Slimmer
 - **Usage Audit**: set the package root (auto-detected for 2DxFX) and run a GUID-based audit that reports used vs. unused scripts, shaders and `Resources` assets, plus the reclaimable build footprint.

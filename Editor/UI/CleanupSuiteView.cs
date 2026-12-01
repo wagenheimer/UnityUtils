@@ -50,6 +50,8 @@ namespace Wagenheimer.UnityUtils.Editor
         private readonly Module _samples = new Module { Title = "Unused Sample/Demo Folders", CleanText = "None" };
         private readonly Module _textures = new Module { Title = "Unused Textures", CleanText = "None" };
         private readonly Module _size = new Module { Title = "Build Size", CleanText = "Nothing large" };
+        private readonly Module _upgrade = new Module { Title = "Unity Upgrade Warnings", CleanText = "Up to date" };
+        private ProjectUpgradeAudit.Result _upgradeResult;
         private ProjectBloatAudit.Result _samplesResult;
         private ProjectBloatAudit.Result _texturesResult;
         private const string AutoScanPref = "WagenheimerUnityUtils.Cleanup.AutoScan";
@@ -206,6 +208,14 @@ namespace Wagenheimer.UnityUtils.Editor
                     bar.Add(UnityUtilsUIStyle.CreateButton("Scan", "btn-secondary", () => StartTask("Scanning plugin metadata", LegacyScanRoutine)));
                     bar.Add(UnityUtilsUIStyle.CreateButton("Fix: Upgrade Plugin Metadata", "btn-primary", () => StartTask("Upgrading plugin metadata", LegacyPluginFixRoutine)));
                     bar.Add(UnityUtilsUIStyle.CreateButton("Advanced: Resave Entire Project", "btn-danger", ConfirmAndModernizeProject));
+                }));
+            scroll.Add(BuildCard(_upgrade,
+                "Reads the warnings Unity prints when the project opens: ProjectSettings saved in an old format, deprecated packages " +
+                "(replaced or removed when nothing still needs them, together with old copies under Assets) and the deprecated Input Manager.",
+                bar =>
+                {
+                    bar.Add(UnityUtilsUIStyle.CreateButton("Scan", "btn-secondary", () => StartTask("Reading Unity upgrade warnings", UpgradeScanRoutine)));
+                    bar.Add(UnityUtilsUIStyle.CreateButton("Fix: Apply Upgrades", "btn-primary", ConfirmAndUpgrade));
                 }));
 
             AddSection(scroll, "Project Weight");
@@ -508,10 +518,13 @@ namespace Wagenheimer.UnityUtils.Editor
         private IEnumerator FullScanRoutine(CleanupProgress p)
         {
 #if WAGENHEIMER_UNITYUTILS_IAP
-            p.SetStageCount(13);
+            p.SetStageCount(14);
 #else
-            p.SetStageCount(12);
+            p.SetStageCount(13);
 #endif
+            yield return UpgradeScanRoutine(p);
+            if (p.CancelRequested) yield break;
+
             yield return AudioScanRoutine(p);
             if (p.CancelRequested) yield break;
 
@@ -911,6 +924,47 @@ namespace Wagenheimer.UnityUtils.Editor
             yield return BloatScan(p, _size, "Auditing build size", () => ProjectBloatAudit.ScanBuildSize(),
                 null, "No oversized Resources folder or build asset found.", "Large Assets in the Build",
                 "Shrink or compress them, or move rarely used content to Addressables.", null, null);
+        }
+
+        private IEnumerator UpgradeScanRoutine(CleanupProgress p)
+        {
+            p.NextStage("Reading Unity upgrade warnings", 1);
+            p.SetDetail("Reading the Editor log and the package manifest...");
+            yield return null;
+
+            _upgradeResult = ProjectUpgradeAudit.Scan();
+            p.Advance("Done");
+
+            var r = _upgradeResult;
+            SetIssues(_upgrade, r.Count);
+            RenderScanResults(_upgrade, r.Count, "No outdated settings, deprecated packages or legacy input found.",
+                "Unity Upgrade Warnings",
+                $"{r.Count} item(s), {r.FixableCount} fixable automatically ([auto]). [manual] items say what blocks them." +
+                (string.IsNullOrEmpty(r.Note) ? string.Empty : "\n" + r.Note),
+                "Commit first: the fix edits Packages/manifest.json, re-saves ProjectSettings and deletes old EDM copies.",
+                r.FixableCount > 0 ? "Apply Upgrades" : null, null, null, r.Items, r.FixableCount > 0 ? (Action)ConfirmAndUpgrade : null);
+            SetStatus($"{_upgrade.Title}: {r.Count} item(s), {r.FixableCount} fixable.");
+        }
+
+        private void ConfirmAndUpgrade()
+        {
+            if (_upgradeResult == null) _upgradeResult = ProjectUpgradeAudit.Scan();
+            if (_upgradeResult.FixableCount == 0)
+            {
+                SetStatus("Unity upgrade warnings: nothing can be fixed automatically. Scan to see what blocks each item.");
+                return;
+            }
+
+            var list = string.Join("\n", _upgradeResult.Findings.Where(f => f.Fixable).Select(f => "• " + f.Target));
+            if (!EditorUtility.DisplayDialog("Apply Unity upgrades",
+                    $"This changes:\n{list}\n\nPackages are re-resolved afterwards. Make sure your work is committed first.",
+                    "Apply", "Cancel"))
+                return;
+
+            var summary = ProjectUpgradeAudit.Fix(_upgradeResult);
+            _upgradeResult = ProjectUpgradeAudit.Scan();
+            SetIssues(_upgrade, _upgradeResult.Count);
+            SetStatus("Unity upgrades: " + summary);
         }
 
         private IEnumerator BloatScan(CleanupProgress p, Module module, string stage, Func<ProjectBloatAudit.Result> scan,
