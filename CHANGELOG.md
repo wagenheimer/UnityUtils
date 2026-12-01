@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.42.0] - 2026-12-01
+
+### Added
+- port GameUtils helpers (threaded wait, delayed event, snap, move, animator) and UI Graphic alpha
+
 ## [1.41.0] - 2026-12-01
 
 ### Added
