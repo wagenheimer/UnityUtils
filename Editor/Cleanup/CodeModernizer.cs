@@ -108,17 +108,19 @@ namespace Wagenheimer.UnityUtils.Editor
             m.Name == "FindObjectsByType" && m.IsGenericMethodDefinition &&
             m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(FindObjectsInactive));
 
-        /// <summary>The folder whose scripts are scanned and edited. Defaults to all of Assets: third-party code warns too.</summary>
+        /// <summary>
+        /// The folder whose scripts are scanned and edited. Empty (the default) means the shared Wagenheimer scan scope
+        /// (Project Settings → Wagenheimer → Scan Scope), so third-party code is left alone unless a folder is typed here.
+        /// </summary>
         public static string ScopeFolder
         {
-            get
-            {
-                var saved = EditorPrefs.GetString(ScopePreference, string.Empty);
-                if (!string.IsNullOrEmpty(saved)) return saved;
-                return "Assets";
-            }
-            set => EditorPrefs.SetString(ScopePreference, (value ?? string.Empty).Replace('\\', '/').TrimEnd('/'));
+            get => EditorPrefs.GetString(ScopePreference, string.Empty);
+            set => EditorPrefs.SetString(ScopePreference, (value ?? string.Empty).Replace('\\', '/').Trim().TrimEnd('/'));
         }
+
+        /// <summary>What <see cref="ScopeFolder"/> covers, for messages: the typed folder or the shared scope.</summary>
+        public static string ScopeDescription =>
+            string.IsNullOrEmpty(ScopeFolder) ? ScanScopeBridge.Describe() : ScopeFolder;
 
         public static IEnumerator ScanRoutine(CleanupProgress progress, Action<ScanResult> done)
         {
@@ -255,13 +257,16 @@ namespace Wagenheimer.UnityUtils.Editor
         private static List<string> EnumerateScripts()
         {
             var scope = ScopeFolder;
-            if (string.IsNullOrEmpty(scope) || !scope.StartsWith("Assets", StringComparison.Ordinal) || !Directory.Exists(scope))
+            bool sharedScope = string.IsNullOrEmpty(scope);
+            if (sharedScope) scope = "Assets";
+            if (!scope.StartsWith("Assets", StringComparison.Ordinal) || !Directory.Exists(scope))
                 return new List<string>();
 
             var includeSamples = CleanupAssetUtility.IncludeSamples;
 
             return Directory.GetFiles(scope, "*.cs", SearchOption.AllDirectories)
                 .Select(p => p.Replace('\\', '/'))
+                .Where(p => !sharedScope || ScanScopeBridge.IsOwned(p))
                 .Where(p => includeSamples || !CleanupAssetUtility.IsSampleOrDemoPath(p))
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
                 .ToList();

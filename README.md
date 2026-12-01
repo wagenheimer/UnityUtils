@@ -240,6 +240,13 @@ byte[] decompressed = CLZF2.Decompress(compressed);
 
 ---
 
+## Scan Scope
+
+The Code Modernizer (Cleanup Suite → Source Code) and the Bootstrap check for single-mode scene loads only read the
+project's own scripts: the shared scan scope in **Project Settings → Wagenheimer → Scan Scope** (Package Hub 1.7+).
+Typing a folder in the Code Modernizer's *Folder* field overrides it for that tool; leave it empty to use the shared scope.
+Third-party scanners and the pool migrator stay project-wide on purpose.
+
 ## License
 
 MIT © [Cezar Wagenheimer](https://github.com/wagenheimer)

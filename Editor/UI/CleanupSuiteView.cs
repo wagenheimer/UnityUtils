@@ -261,7 +261,8 @@ namespace Wagenheimer.UnityUtils.Editor
                 {
                     var folder = new TextField("Folder") { value = CodeModernizer.ScopeFolder };
                     folder.AddToClassList("cleanup-folder-field");
-                    folder.tooltip = "Only scripts under this folder are scanned and edited. Third-party code outside it is never touched.";
+                    folder.tooltip = "Only scripts under this folder are scanned and edited. Leave it empty to use the shared scan scope " +
+                                     $"({ScanScopeBridge.Describe()}, Project Settings → Wagenheimer → Scan Scope). Third-party code outside it is never touched.";
                     folder.RegisterValueChangedCallback(evt => CodeModernizer.ScopeFolder = evt.newValue);
                     bar.Add(folder);
 
@@ -1097,7 +1098,7 @@ namespace Wagenheimer.UnityUtils.Editor
             RenderScanResults(
                 _code,
                 issueCount: scan.EditCount + scan.AdvisoryCount,
-                successMsg: $"No obsolete API usage found under {CodeModernizer.ScopeFolder}.",
+                successMsg: $"No obsolete API usage found under {CodeModernizer.ScopeDescription}.",
                 diagTitle: "Obsolete API Usage Found in Code",
                 diagDesc: $"Found {scan.EditCount} change(s) in {scan.AffectedFiles} script(s): obsolete Unity APIs (Find*Object*, supportsImageEffects, UnityWebRequest error flags, Rigidbody2D.isKinematic, ImportPackage, PlayerSettings BuildTargetGroup overloads, playmodeStateChanged) and DOTween fields Unity cannot serialize (they get [System.NonSerialized], which matches what Unity already does)." +
                           (scan.LegacyAnalyticsCalls > 0 ? $" Also {scan.LegacyAnalyticsCalls} call(s) to the deprecated Analytics.CustomEvent (com.unity.analytics): they migrate to GameAnalytics.Track from com.wagenheimer.tracking (Unity Analytics)." : string.Empty) +
@@ -1110,7 +1111,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 items: shown,
                 customFix: ConfirmAndFixCode);
 
-            SetStatus($"Code scan: {scan.EditCount} change(s) available in {scan.AffectedFiles} script(s) under {CodeModernizer.ScopeFolder}" + (scan.AdvisoryCount > 0 ? $", plus {scan.AdvisoryCount} manual step(s)." : "."));
+            SetStatus($"Code scan: {scan.EditCount} change(s) available in {scan.AffectedFiles} script(s) under {CodeModernizer.ScopeDescription}" + (scan.AdvisoryCount > 0 ? $", plus {scan.AdvisoryCount} manual step(s)." : "."));
         }
 
         #endregion
@@ -1120,7 +1121,7 @@ namespace Wagenheimer.UnityUtils.Editor
         private void ConfirmAndFixCode()
         {
             if (!EditorUtility.DisplayDialog("Rewrite Code",
-                    $"This rewrites scripts under '{CodeModernizer.ScopeFolder}': obsolete Unity API calls are " +
+                    $"This rewrites scripts under '{CodeModernizer.ScopeDescription}': obsolete Unity API calls are " +
                     "migrated to their replacements, unserializable DOTween fields get [System.NonSerialized] and Analytics.CustomEvent statements move to " +
                     "GameAnalytics.Track (Unity Analytics, when com.wagenheimer.tracking is installed). Code inside UNITY_* conditional " +
                     "blocks is not changed.\n\nMake sure your work is committed first so you can review the diff. " +

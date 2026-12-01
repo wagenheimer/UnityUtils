@@ -380,6 +380,9 @@ namespace Wagenheimer.UnityUtils.Editor
             var hits = new List<string>();
             foreach (var path in Directory.GetFiles(Application.dataPath, "*.cs", SearchOption.AllDirectories))
             {
+                // Third-party demos load scenes too; only the project's own code is ours to fix (shared scan scope).
+                if (!ScanScopeBridge.IsOwned("Assets" + path.Substring(Application.dataPath.Length).Replace('\\', '/'))) continue;
+
                 string[] lines;
                 try { lines = File.ReadAllLines(path); }
                 catch (IOException) { continue; }
