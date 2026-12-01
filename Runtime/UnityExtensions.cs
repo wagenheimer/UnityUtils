@@ -80,6 +80,12 @@ namespace Wagenheimer.UnityUtils
                 if (spriteRenderer != null) spriteRenderer.color = new Color(spriteRenderer.color.r, spriteRenderer.color.g, spriteRenderer.color.b, alpha);
             }
 
+            if (typeof(UnityEngine.UI.Graphic).IsAssignableFrom(itemType))
+            {
+                var graphic = whatToChange as UnityEngine.UI.Graphic;
+                if (graphic != null) graphic.color = new Color(graphic.color.r, graphic.color.g, graphic.color.b, alpha);
+            }
+
             if (typeof(TMP_Text).IsAssignableFrom(itemType))
             {
                 var tmpText = whatToChange as TMP_Text;
@@ -207,5 +213,95 @@ namespace Wagenheimer.UnityUtils
             "Global/secondsabrev" => "s",
             _ => ""
         };
+
+        // -----------------------------------------------------------------------------------------
+        // Threaded coroutines / delayed events / movement helpers (ported from per-game GameUtils)
+        // -----------------------------------------------------------------------------------------
+
+        public class WaitForThreadedTask : UnityEngine.CustomYieldInstruction
+        {
+            private volatile bool isRunning;
+
+            /// <summary>The exception thrown by the task, if any. Check it after the yield.</summary>
+            public Exception Error { get; private set; }
+
+            public WaitForThreadedTask(Action task, System.Threading.ThreadPriority priority = System.Threading.ThreadPriority.Normal)
+            {
+                isRunning = true;
+                var thread = new System.Threading.Thread(() =>
+                {
+                    try { task(); }
+                    catch (Exception e) { Error = e; Debug.LogException(e); }
+                    finally { isRunning = false; }
+                });
+                thread.IsBackground = true;
+                thread.Priority = priority;
+                thread.Start();
+            }
+            public override bool keepWaiting => isRunning;
+        }
+
+        public static void DelayedEvent(this MonoBehaviour mb, float delay, Action action)
+        {
+            mb.StartCoroutine(DelayedEventCoroutine(delay, action));
+        }
+
+        private static System.Collections.IEnumerator DelayedEventCoroutine(float delay, Action action)
+        {
+            yield return new UnityEngine.WaitForSeconds(delay);
+            action();
+        }
+
+        public static Vector3 snap(Vector3 pos, int v)
+        {
+            return new Vector3(
+                Mathf.FloorToInt(pos.x / v) * v,
+                Mathf.FloorToInt(pos.y / v) * v,
+                Mathf.FloorToInt(pos.z / v) * v);
+        }
+
+        public static int snap(int pos, int v) => Mathf.FloorToInt(pos / (float)v) * v;
+
+        public static float snap(float pos, float v) => Mathf.FloorToInt(pos / v) * v;
+
+        public static Bounds OrthographicBounds(this Camera camera)
+        {
+            var screenAspect = Screen.width / (float)Screen.height;
+            var cameraHeight = camera.orthographicSize * 2;
+            return new Bounds(camera.transform.position, new Vector3(cameraHeight * screenAspect, cameraHeight, 0));
+        }
+
+        public static System.Collections.IEnumerator MoveOverSpeed(GameObject objectToMove, Vector3 end, float speed)
+        {
+            while (objectToMove.transform.position != end)
+            {
+                objectToMove.transform.position = Vector3.MoveTowards(objectToMove.transform.position, end, speed * Time.deltaTime);
+                yield return new WaitForEndOfFrame();
+            }
+        }
+
+        public static System.Collections.IEnumerator MoveOverSeconds(GameObject objectToMove, GameObject destiny, float seconds, Vector3 offSet)
+        {
+            float elapsedTime = 0;
+            var startingPos = objectToMove.transform.position;
+            while (elapsedTime < seconds)
+            {
+                objectToMove.transform.position = Vector3.Lerp(startingPos, destiny.transform.position + offSet, (elapsedTime / seconds));
+                elapsedTime += Time.deltaTime;
+                yield return new WaitForEndOfFrame();
+            }
+            objectToMove.transform.position = destiny.transform.position + offSet;
+        }
+
+        public static Animator SetTimeForCurrentClip(this Animator self, float percent, int layer = 0)
+        {
+            var cInfo = self.GetCurrentAnimatorClipInfo(layer);
+            if (cInfo.Length > 0)
+            {
+                var clip = cInfo[0].clip;
+                self.Play(clip.name, layer, clip.length * percent);
+            }
+            return self;
+        }
     }
 }
