@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.41.0] - 2026-12-01
+
+### Added
+- Code Modernizer and bootstrap scene-load check use the shared scan scope
+
 ## [1.40.0] - 2026-11-30
 
 ### Added
