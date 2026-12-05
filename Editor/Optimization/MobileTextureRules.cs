@@ -23,12 +23,15 @@ namespace Wagenheimer.UnityUtils.Editor
             TextureImporterFormat.RGBAHalf, TextureImporterFormat.RGBAFloat
         };
 
+        /// <param name="textures">Every texture in the build (mipmap and Read/Write checks).</param>
+        /// <param name="compressible">The textures the ASTC rules may change: the build textures minus Sprite Atlas sources,
+        /// which must stay uncompressed (see <see cref="SpriteAtlasSourceRules"/>).</param>
         public static void AddChecks(DiagnosticReport report, List<(string path, TextureImporter importer)> textures,
-            string platform, MobileAssetOptimizer.Options options)
+            List<(string path, TextureImporter importer)> compressible, string platform, MobileAssetOptimizer.Options options)
         {
             var label = MobileAssetOptimizer.PlatformLabel(platform);
             var maxSize = options.MaxTextureSize;
-            var targets = textures.Where(t => IsTarget(t.importer)).ToList();
+            var targets = compressible.Where(t => IsTarget(t.importer)).ToList();
 
             AddTextureItem(report, $"tex-crunch-{platform}", $"{label}: crunched textures",
                 "Crunch is decompressed on the CPU when a scene loads — the biggest cause of slow loading on mobile. " +

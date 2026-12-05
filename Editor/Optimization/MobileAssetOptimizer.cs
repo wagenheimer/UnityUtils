@@ -73,9 +73,14 @@ namespace Wagenheimer.UnityUtils.Editor
                 .Where(a => a.importer != null)
                 .ToList();
 
+            // Atlas sources must stay uncompressed (the atlas compresses its pages): keep them out of the ASTC rules.
+            var atlasTextures = SpriteAtlasSourceRules.CollectAtlasTextures();
+            SpriteAtlasSourceRules.AddChecks(report, atlasTextures);
+            var compressible = textures.Where(t => !atlasTextures.ContainsKey(t.path)).ToList();
+
             foreach (var platform in options.Platforms())
             {
-                MobileTextureRules.AddChecks(report, textures, platform, options);
+                MobileTextureRules.AddChecks(report, textures, compressible, platform, options);
                 MobileAudioRules.AddChecks(report, audio, platform);
             }
 

@@ -170,7 +170,8 @@ namespace Wagenheimer.UnityUtils.Editor
             AddPractice(body, "No mipmaps on sprites/UI",
                 "Sprites are drawn at screen size; mipmaps only add ~33% memory. Keep mipmaps on 3D textures.");
             AddPractice(body, "Pack UI sprites in Sprite Atlases",
-                "Atlases reduce draw calls. Do not atlas single large images (backgrounds) — they waste page area for no batching gain.");
+                "Atlases reduce draw calls. Do not atlas single large images (backgrounds) — they waste page area for no batching gain. " +
+                "Import the packed textures with compression None: the atlas compresses its own pages.");
             AddPractice(body, "Audio: Vorbis, stream long clips",
                 "Music, ambience and voice (>= 20 s) stream with Load In Background; SFX stay Compressed In Memory at 22 kHz; avoid Decompress On Load above ~1 MB.");
             AddPractice(body, "Android: ASTC + ETC2, not ETC1",
