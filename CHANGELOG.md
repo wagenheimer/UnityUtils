@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.45.0] - 2026-12-05
+
+### Added
+- hide this debug overlay with the shared Wagenheimer switch
+
 ## [1.44.0] - 2026-12-05
 
 ### Added
