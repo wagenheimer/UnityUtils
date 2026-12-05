@@ -2,6 +2,12 @@ name: UnityUtils
 
 # Changelog
 
+## [1.44.0] - 2026-12-05
+
+### Added
+- flag compressed textures packed into Sprite Atlases
+- find and fix missing scripts on ScriptableObjects and sub-assets
+
 ## [1.43.0] - 2026-12-01
 
 ### Added
