@@ -164,6 +164,18 @@ public class Bullet : MonoBehaviour, IPoolable
 The runtime overlay is toggled with `F8` (configurable) and can be created manually with
 `PoolDebugOverlay.CreateOverlay()`.
 
+#### Hiding every Wagenheimer debug overlay at once
+
+For screenshots, trailers or store captures, **Tools ▸ Wagenheimer ▸ Debug Overlays** (Package Hub) turns off
+every Wagenheimer overlay together (POOLS, console, RATE, SOCIAL, TRACK, ADS, BUILD, IAP):
+
+- **Hide All Debug Overlays**: hides them in Play Mode right away (PlayerPrefs key `Wagenheimer.DebugOverlays.Hidden` = 1);
+  untick it and they come back. Game code can do the same with `DebugOverlayGate.SetHidden(true)`, also in a development build.
+- **Strip From Builds (current platform)**: adds the `WAGENHEIMER_NO_DEBUG_OVERLAYS` scripting define, so no overlay is created
+  at all, in the Editor or in builds.
+
+Without Package Hub, set that key or define yourself. This overlay's own settings keep working; the shared switch only adds an "off".
+
 ### 5. Android & Tools
 - **App Bundle Size Warning**:
   - View current state (`ENABLED` / `DISABLED`) and validation threshold (e.g. 200 MB).

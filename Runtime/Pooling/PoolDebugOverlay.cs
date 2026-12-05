@@ -83,6 +83,7 @@ namespace Wagenheimer.UnityUtils.Pooling
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoInitialize()
         {
+            if (DebugOverlayGate.IsStripped) return;
             var settings = SpawnManager.Settings;
             if (!settings.enableRuntimeDebugOverlay) return;
             if (!Debug.isDebugBuild && !Application.isEditor && !settings.debugOverlayInReleaseBuilds) return;
@@ -94,6 +95,12 @@ namespace Wagenheimer.UnityUtils.Pooling
 
         private void Awake()
         {
+            if (DebugOverlayGate.IsStripped)
+            {
+                Destroy(this);
+                return;
+            }
+
             var settings = SpawnManager.Settings;
 
             if (!Debug.isDebugBuild && !Application.isEditor && !enableInReleaseBuilds && !settings.debugOverlayInReleaseBuilds)
@@ -109,8 +116,29 @@ namespace Wagenheimer.UnityUtils.Pooling
             InitializeUI();
         }
 
+        // Set by the shared Wagenheimer switch (DebugOverlayGate), on top of this overlay's own settings.
+        private bool _hiddenByGate;
+
+        /// <summary>
+        /// Applies the shared "hide every Wagenheimer debug overlay" switch. Returns true while hidden.
+        /// </summary>
+        private bool ApplyGlobalVisibility()
+        {
+            bool hidden = DebugOverlayGate.IsHidden;
+            if (_root != null && hidden != _hiddenByGate)
+            {
+                _hiddenByGate = hidden;
+                _root.style.display = hidden ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
+            return hidden;
+        }
+
         private void Update()
         {
+            if (ApplyGlobalVisibility())
+                return;
+
             if (Input.GetKeyDown(toggleKey))
                 SetOpen(!_isOpen);
 
