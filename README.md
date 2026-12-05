@@ -23,7 +23,7 @@ Includes a modern **UI Toolkit Dashboard**, an automated **Bootstrap Diagnostic 
 - **Toast and BusyOverlay**: code-built UI, no prefab. Toast.Show(message) is a non-blocking bottom message; BusyOverlay.Show(text) / BusyOverlay.Hide() dims the screen with animated dots and blocks taps (self-hides after 70 s).
 - **Project Cleanup Suite**:
   - **Audio Listener Cleaner**: Removes duplicate `AudioListener` components across scenes and prefabs, enforcing a single persistent listener.
-  - **Missing Script Cleaner**: Detects and strips missing MonoBehaviour script references across all scenes and prefabs.
+  - **Missing Script Cleaner**: Detects and strips missing MonoBehaviour script references across all scenes and prefabs. It also finds the ones that live on no GameObject, which Unity reports at runtime as `Game Object '<null>'`: ScriptableObjects whose class is gone (old SDK settings in `Resources`, Preloaded Assets), StateMachineBehaviours and Timeline clips. Fix moves orphaned ScriptableObject assets to the trash and cleans Preloaded Assets; sub-assets inside controllers and timelines are listed for manual review.
   - **TextMesh Pro CanvasRenderer Cleaner**: Strips redundant `CanvasRenderer` components attached to world-space `TextMeshPro` objects.
   - **TextMesh Pro TextContainer Cleaner**: Removes obsolete `TMPro.TextContainer` components left over from legacy TMP packages.
   - **Animator Transition Auditor**: Audits and auto-repairs invalid animator state transitions missing exit times or conditions.

@@ -600,14 +600,14 @@ namespace Wagenheimer.UnityUtils.Editor
                 issueCount: scan.MissingScriptCount,
                 successMsg: "No missing scripts found. All MonoBehaviour components are intact!",
                 diagTitle: "Components With Missing Scripts Detected",
-                diagDesc: $"Found {scan.MissingScriptCount} MonoBehaviour component(s) with a missing script in {scan.AffectedScenesCount} scene(s) and {scan.AffectedPrefabsCount} prefab(s). Missing scripts break references, slow down deserialization and produce persistent 'The referenced script on this Behaviour is missing!' warnings.",
+                diagDesc: $"Found {scan.MissingScriptCount} missing script(s) in {scan.AffectedScenesCount} scene(s), {scan.AffectedPrefabsCount} prefab(s) and {scan.AffectedAssetsCount} other asset(s) (ScriptableObjects, Animator/Timeline sub-assets, Preloaded Assets). Missing scripts break references, slow down deserialization and produce persistent 'The referenced script on this Behaviour is missing!' warnings; the ones on assets show up at runtime as \"Game Object '<null>'\".",
                 recDesc: "Recommendation: Remove the orphaned entries of corrupted or uninstalled MonoBehaviours to clean up serialization.",
                 fixBtnText: "Remove All Missing Scripts",
                 fixRoutine: ScriptsFixRoutine,
                 fixTitle: "Removing missing scripts",
                 items: scan.Items);
 
-            SetStatus($"Missing scripts scan: {scan.MissingScriptCount} missing script(s) in {scan.AffectedScenesCount} scene(s) and {scan.AffectedPrefabsCount} prefab(s).");
+            SetStatus($"Missing scripts scan: {scan.MissingScriptCount} missing script(s) in {scan.AffectedScenesCount} scene(s), {scan.AffectedPrefabsCount} prefab(s) and {scan.AffectedAssetsCount} other asset(s).");
         }
 
         private IEnumerator TmpScanRoutine(CleanupProgress p)
@@ -1261,13 +1261,17 @@ namespace Wagenheimer.UnityUtils.Editor
             var before = _scripts.Issues;
             var sceneRes = default(MissingScriptCleaner.CleanResult);
             var prefabRes = default(MissingScriptCleaner.CleanResult);
+            var assetRes = default(MissingScriptAssetScanner.CleanResult);
 
-            p.EnsureStageCount(2);
+            p.EnsureStageCount(4);
             yield return MissingScriptCleaner.CleanAllScenesRoutine(p, r => sceneRes = r);
             if (!p.CancelRequested)
                 yield return MissingScriptCleaner.CleanAllPrefabsRoutine(p, r => prefabRes = r);
+            if (!p.CancelRequested)
+                yield return MissingScriptAssetScanner.CleanRoutine(p, r => assetRes = r);
 
-            var total = sceneRes.MissingScriptsRemoved + prefabRes.MissingScriptsRemoved;
+            var assetsFixed = assetRes.Modifications?.Sum(m => m.ItemsFixed) ?? 0;
+            var total = sceneRes.MissingScriptsRemoved + prefabRes.MissingScriptsRemoved + assetsFixed;
             SetIssues(_scripts, Math.Max(0, before - total));
 
             RenderDiffCard(
@@ -1275,10 +1279,12 @@ namespace Wagenheimer.UnityUtils.Editor
                 title: "✓ Missing Scripts Removed Successfully",
                 beforeCount: before > 0 ? before : total,
                 afterCount: Math.Max(0, before - total),
-                benefitDesc: $"Removed {total} MonoBehaviour component(s) with a missing script in {sceneRes.ScenesModified} scene(s) and {prefabRes.PrefabsModified} prefab(s). Serialization cleaned and console warnings suppressed.",
-                modifications: Merge(sceneRes.Modifications, prefabRes.Modifications));
+                benefitDesc: $"Removed {total} missing script(s): components in {sceneRes.ScenesModified} scene(s) and {prefabRes.PrefabsModified} prefab(s), " +
+                             $"{assetRes.AssetsTrashed} ScriptableObject asset(s) moved to the trash and {assetRes.PreloadedEntriesRemoved} Preloaded Assets entr(y/ies) removed. " +
+                             "Missing scripts inside Animator Controllers or Timelines are listed for manual review and are not changed.",
+                modifications: Merge(Merge(sceneRes.Modifications, prefabRes.Modifications), assetRes.Modifications));
 
-            SetStatus($"Removed {total} missing script(s) ({sceneRes.ScenesModified} scene(s), {prefabRes.PrefabsModified} prefab(s)).");
+            SetStatus($"Removed {total} missing script(s) ({sceneRes.ScenesModified} scene(s), {prefabRes.PrefabsModified} prefab(s), {assetRes.AssetsTrashed} asset(s), {assetRes.PreloadedEntriesRemoved} preloaded entr(y/ies)).");
         }
 
         private IEnumerator TmpFixAllRoutine(CleanupProgress p)

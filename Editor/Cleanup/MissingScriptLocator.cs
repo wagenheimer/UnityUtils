@@ -196,22 +196,53 @@ namespace Wagenheimer.UnityUtils.Editor
             return map.TryGetValue(gameObjectId, out var list) ? list : new List<MissingComponent>();
         }
 
+        /// <summary>A MonoBehaviour document (component, ScriptableObject or sub-asset) whose script no longer resolves.</summary>
+        public sealed class MissingDocument
+        {
+            /// <summary>Local fileID of the MonoBehaviour document itself.</summary>
+            public long LocalId;
+
+            /// <summary>fileID of the GameObject that owns it; 0 for a ScriptableObject or sub-asset.</summary>
+            public long GameObjectId;
+
+            /// <summary>True when this is the first object in the file (the asset's main object).</summary>
+            public bool IsFirstDocument;
+
+            public MissingComponent Component;
+        }
+
         /// <summary>MonoBehaviour documents of a YAML file whose script no longer resolves, keyed by GameObject fileID.</summary>
         public static Dictionary<long, List<MissingComponent>> ParseMissing(string filePath)
         {
             var map = new Dictionary<long, List<MissingComponent>>();
+            foreach (var missing in ParseMissingDocuments(filePath))
+            {
+                if (missing.GameObjectId == 0) continue;
+                if (!map.TryGetValue(missing.GameObjectId, out var list)) map[missing.GameObjectId] = list = new List<MissingComponent>();
+                list.Add(missing.Component);
+            }
+
+            return map;
+        }
+
+        /// <summary>
+        /// Every MonoBehaviour document of a text-serialized file whose script no longer resolves, including the
+        /// ones that live on no GameObject (ScriptableObjects, StateMachineBehaviours, Timeline clips...). Those
+        /// are what Unity reports at runtime as "Behaviour (Game Object '&lt;null&gt;') is missing".
+        /// </summary>
+        public static List<MissingDocument> ParseMissingDocuments(string filePath)
+        {
+            var result = new List<MissingDocument>();
             string text;
             try
             {
-                if (!File.Exists(filePath)) return map;
+                if (!File.Exists(filePath) || !IsTextSerialized(filePath)) return result;
                 text = File.ReadAllText(filePath);
             }
             catch (Exception)
             {
-                return map;
+                return result;
             }
-
-            if (!text.StartsWith("%YAML", StringComparison.Ordinal)) return map;
 
             var headers = DocumentHeader.Matches(text);
             for (int i = 0; i < headers.Count; i++)
@@ -222,21 +253,20 @@ namespace Wagenheimer.UnityUtils.Editor
                 var doc = text.Substring(start, end - start);
 
                 var script = ScriptRef.Match(doc);
-                var owner = GameObjectRef.Match(doc);
-                if (!script.Success || !owner.Success) continue;
+                if (!script.Success) continue;
 
                 long scriptFileId = long.Parse(script.Groups[1].Value);
                 string guid = script.Groups[2].Value;
                 if (ScriptResolves(guid, scriptFileId)) continue;
 
+                var classLine = ClassIdentifier.Match(doc);
                 var component = new MissingComponent
                 {
                     ScriptGuid = guid,
                     ScriptFileId = scriptFileId,
-                    ClassIdentifier = ClassIdentifier.Match(doc).Groups[1].Value.Trim()
+                    ClassIdentifier = classLine.Groups[1].Value.Trim()
                 };
 
-                var classLine = ClassIdentifier.Match(doc);
                 if (classLine.Success)
                 {
                     foreach (Match field in FieldLine.Matches(doc, classLine.Index + classLine.Length))
@@ -246,12 +276,28 @@ namespace Wagenheimer.UnityUtils.Editor
                     }
                 }
 
-                long goId = long.Parse(owner.Groups[1].Value);
-                if (!map.TryGetValue(goId, out var list)) map[goId] = list = new List<MissingComponent>();
-                list.Add(component);
+                var owner = GameObjectRef.Match(doc);
+                result.Add(new MissingDocument
+                {
+                    LocalId = long.Parse(headers[i].Groups[2].Value),
+                    GameObjectId = owner.Success ? long.Parse(owner.Groups[1].Value) : 0,
+                    IsFirstDocument = i == 0,
+                    Component = component
+                });
             }
 
-            return map;
+            return result;
+        }
+
+        /// <summary>True when the file starts with the YAML header (reads only the first bytes).</summary>
+        private static bool IsTextSerialized(string filePath)
+        {
+            var buffer = new byte[5];
+            using (var stream = File.OpenRead(filePath))
+            {
+                return stream.Read(buffer, 0, buffer.Length) == buffer.Length &&
+                       Encoding.ASCII.GetString(buffer) == "%YAML";
+            }
         }
 
         private static bool ScriptResolves(string guid, long fileId)

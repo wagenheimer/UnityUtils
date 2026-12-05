@@ -93,7 +93,7 @@ namespace Wagenheimer.UnityUtils.Editor
             if (GUILayout.Button("Scan Project"))
             {
                 var scan = MissingScriptCleaner.ScanProject();
-                _statusMessage = $"Missing Scripts – Count: {scan.MissingScriptCount}, Scenes: {scan.AffectedScenesCount}, Prefabs: {scan.AffectedPrefabsCount}";
+                _statusMessage = $"Missing Scripts – Count: {scan.MissingScriptCount}, Scenes: {scan.AffectedScenesCount}, Prefabs: {scan.AffectedPrefabsCount}, Other assets: {scan.AffectedAssetsCount}";
                 Debug.Log($"[CleanupHub] {_statusMessage}");
             }
             if (GUILayout.Button("Fix All (Scenes && Prefabs)"))

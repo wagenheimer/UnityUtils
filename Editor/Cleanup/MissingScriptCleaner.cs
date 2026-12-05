@@ -21,6 +21,9 @@ namespace Wagenheimer.UnityUtils.Editor
             public int MissingScriptCount;
             public int AffectedScenesCount;
             public int AffectedPrefabsCount;
+
+            /// <summary>Assets with missing-script objects that live on no GameObject (ScriptableObjects, sub-assets, Preloaded Assets).</summary>
+            public int AffectedAssetsCount;
             public List<string> Details;
             public List<CleanupIssueItem> Items;
         }
@@ -118,6 +121,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 Items = new List<CleanupIssueItem>()
             };
             MissingScriptLocator.BeginScan();
+            progress.EnsureStageCount(2);
 
             yield return ProjectSweep.Run(progress, "Scanning missing scripts",
                 (scenePath, scene) =>
@@ -148,6 +152,20 @@ namespace Wagenheimer.UnityUtils.Editor
                     scan.Details.Add($"[Prefab] {prefabPath}: {count} missing script(s)");
                 },
                 saveScenes: false);
+            if (progress.CancelRequested) yield break;
+
+            // What the GameObject scan cannot see, and what Unity reports as "Game Object '<null>'" at runtime.
+            var assetScan = default(MissingScriptAssetScanner.ScanResult);
+            yield return MissingScriptAssetScanner.ScanRoutine(progress, r => assetScan = r);
+            if (assetScan != null)
+            {
+                var assetItems = MissingScriptAssetScanner.ToItems(assetScan).ToList();
+                scan.Items.AddRange(assetItems);
+                scan.MissingScriptCount += assetScan.MissingCount;
+                scan.AffectedAssetsCount = assetItems.Count;
+                foreach (var item in assetItems)
+                    scan.Details.Add($"[Asset] {item.AssetPath}: {item.Count} missing script(s)");
+            }
 
             foreach (var item in scan.Items)
                 scan.Details.Add($"  {item.AssetPath} → {item.TargetName}: {item.Description}");
