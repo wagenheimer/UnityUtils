@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.45.1] - 2026-12-06
+
+### Fixed
+- make CLZF2.Decompress fail fast on damaged data
+
 ## [1.45.0] - 2026-12-05
 
 ### Added
