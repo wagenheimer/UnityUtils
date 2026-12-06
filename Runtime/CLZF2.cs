@@ -36,6 +36,7 @@
  * BILITY OF SUCH DAMAGE.
  */
 using System;
+using System.IO;
 
 namespace Wagenheimer.UnityUtils
 {
@@ -51,6 +52,15 @@ public static class CLZF2
     /// Larger values increase initial memory usage but potentially reduces number of allocations.
     /// </summary>
     private const int BUFFER_SIZE_ESTIMATE = 2;
+
+    /// <summary>
+    /// LZF never expands one input byte into more than this many output bytes (a 3-byte back reference copies at most
+    /// 264 bytes). Bounds the work buffer, so damaged data can never make decompression allocate without limit.
+    /// </summary>
+    private const int MAX_EXPANSION_RATIO = 90;
+
+    /// <summary>Returned by lzf_decompress when the data is not valid LZF (as opposed to 0: output buffer too small).</summary>
+    private const int CORRUPT_DATA = -1;
 
     /// <summary>
     /// Size of hashtable is 2^HLOG bytes.
@@ -205,15 +215,41 @@ public static class CLZF2
         if (outputBuffer == null || outputBuffer.Length < outputByteCountGuess)
             outputBuffer = new byte[outputByteCountGuess];
 
-        int byteCount = lzf_decompress(inputBytes, ref outputBuffer, inputLength);
+        long maxOutput = Math.Max((long)inputLength * MAX_EXPANSION_RATIO, outputByteCountGuess);
+        int byteCount = DecompressChecked(inputBytes, ref outputBuffer, inputLength);
 
-        // If byteCount is 0, increase buffer size and try again.
+        // If byteCount is 0 the buffer was too small: grow it and try again, but never past what LZF can produce.
         while (byteCount == 0)
         {
-            outputByteCountGuess *= 2;
+            if (outputByteCountGuess >= maxOutput)
+                throw new InvalidDataException("LZF data does not fit the largest size it could decompress to; it is damaged.");
+
+            outputByteCountGuess = (int)Math.Min((long)outputByteCountGuess * 2, Math.Min(maxOutput, int.MaxValue));
             outputBuffer = new byte[outputByteCountGuess];
+            byteCount = DecompressChecked(inputBytes, ref outputBuffer, inputLength);
+        }
+
+        return byteCount;
+    }
+
+    /// <summary>
+    /// Runs lzf_decompress and turns damaged data into an InvalidDataException at once (a bigger buffer cannot fix it).
+    /// Reading past the end of truncated data raises IndexOutOfRangeException, which is reported the same way.
+    /// </summary>
+    private static int DecompressChecked(byte[] inputBytes, ref byte[] outputBuffer, int inputLength)
+    {
+        int byteCount;
+        try
+        {
             byteCount = lzf_decompress(inputBytes, ref outputBuffer, inputLength);
         }
+        catch (IndexOutOfRangeException e)
+        {
+            throw new InvalidDataException("LZF data is truncated or damaged.", e);
+        }
+
+        if (byteCount == CORRUPT_DATA)
+            throw new InvalidDataException("LZF data is damaged (back reference before the start of the output).");
 
         return byteCount;
     }
@@ -401,7 +437,7 @@ public static class CLZF2
                 if (reference < 0)
                 {
                     //SET_ERRNO (EINVAL);
-                    return 0;
+                    return CORRUPT_DATA;
                 }
 
                 output[oidx++] = output[reference++];
