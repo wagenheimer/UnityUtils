@@ -76,6 +76,7 @@ namespace Wagenheimer.UnityUtils.Editor
             var persistingRoots = new HashSet<GameObject>(roots.Where(r =>
                 Persists(r) || (masterAudioPersists && r.GetComponents<Component>().Any(c => c != null && c.GetType().FullName == PlaylistControllerType))));
 
+            CheckRemovedScripts(report, s.ScenePath, roots);
             CheckRoots(report, roots, persistingRoots, singleLoads);
             CheckNestedSelfPersisting(report, s, roots, persistingRoots);
             CheckMasterAudio(report, s, roots, live);

@@ -41,8 +41,9 @@ namespace Wagenheimer.UnityUtils.Editor
                     {
                         Name = root.name,
                         Role = kind ?? "Root object",
-                        Ok = persists,
-                        Verdict = persists ? "root, survives scene loads" : "root, but nothing calls DontDestroyOnLoad on it"
+                        Ok = persists && RemovedScripts(root).Count == 0,
+                        Verdict = RemovedScripts(root).Count > 0 ? $"{RemovedScripts(root).Count} prefab script(s) REMOVED in this scene"
+                            : persists ? "root, survives scene loads" : "root, but nothing calls DontDestroyOnLoad on it"
                     });
 
                     foreach (var t in root.GetComponentsInChildren<Transform>(true))
@@ -68,6 +69,49 @@ namespace Wagenheimer.UnityUtils.Editor
             }
 
             return rows;
+        }
+
+        /// <summary>Scripts the prefab has but this scene instance deleted (a "Removed Component" override).</summary>
+        private static List<UnityEditor.SceneManagement.RemovedComponent> RemovedScripts(GameObject root) =>
+            PrefabUtility.IsOutermostPrefabInstanceRoot(root)
+                ? PrefabUtility.GetRemovedComponents(root).Where(r => r.assetComponent is MonoBehaviour).ToList()
+                : new List<UnityEditor.SceneManagement.RemovedComponent>();
+
+        private static void CheckRemovedScripts(DiagnosticReport report, string scenePath, GameObject[] roots)
+        {
+            var details = roots.SelectMany(root => RemovedScripts(root)
+                    .Select(r => $"{root.name}: {r.assetComponent.GetType().Name} (on {r.assetComponent.name})"))
+                .ToList();
+            if (details.Count == 0) return;
+
+            BootstrapChecker.Add(report, "persist-removed-scripts", Category,
+                $"{details.Count} prefab script(s) removed in the bootstrap scene",
+                "The prefab has these scripts, but the instance in the bootstrap scene deleted them, so they never run " +
+                "(and the object may not persist). Restore them unless the removal was on purpose.",
+                DiagnosticSeverity.Error, () => RestoreRemovedScripts(scenePath), "Restore Scripts",
+                details: details, confirm: true);
+        }
+
+        internal static void RestoreRemovedScripts(string scenePath)
+        {
+            var scene = SceneManager.GetSceneByPath(scenePath);
+            var openedHere = !scene.isLoaded;
+            if (openedHere) scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+
+            try
+            {
+                // Repeat: a script required by another one can only be restored first.
+                for (var pass = 0; pass < 3; pass++)
+                    foreach (var removed in scene.GetRootGameObjects().SelectMany(RemovedScripts))
+                        removed.Revert();
+
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            finally
+            {
+                if (openedHere) EditorSceneManager.CloseScene(scene, true);
+            }
         }
 
         /// <summary>
