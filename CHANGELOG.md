@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.48.0] - 2026-12-07
+
+### Added
+- warn and migrate Google EDM4U to Unity's External Dependency Manager
+
 ## [1.47.1] - 2026-12-07
 
 ### Fixed
