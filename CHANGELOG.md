@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.46.1] - 2026-12-07
+
+### Fixed
+- compile the SpawnPool Hierarchy icons on Unity 6000.5+
+
 ## [1.46.0] - 2026-12-07
 
 ### Added
