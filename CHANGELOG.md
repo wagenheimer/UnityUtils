@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.47.0] - 2026-12-07
+
+### Added
+- show the bootstrap scene layout, add Move to Root and detect DontDestroyOnLoad from compiled code
+
 ## [1.46.1] - 2026-12-07
 
 ### Fixed
