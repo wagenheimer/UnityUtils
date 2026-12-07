@@ -234,6 +234,10 @@ namespace Wagenheimer.UnityUtils.Editor
 
             var live = GetLivePrefabMap();
 
+            var audit = SpawnPoolAudit.Inspect(_pool);
+            if (audit.HasIssues)
+                _prefabList.Add(BuildIssuesBanner(audit));
+
             for (var i = 0; i < listProperty.arraySize; i++)
                 _prefabList.Add(BuildPrefabPool(listProperty.GetArrayElementAtIndex(i), i, live));
 
@@ -261,7 +265,7 @@ namespace Wagenheimer.UnityUtils.Editor
             var foldoutKey = prefab != null ? "p" + prefab.GetHashCode() : "i" + index;
             var expanded = !_foldoutStates.TryGetValue(foldoutKey, out var storedExpanded) || storedExpanded;
 
-            var foldout = new Foldout { text = prefabName, value = expanded };
+            var foldout = new Foldout { text = $"#{index + 1}  {prefabName}", value = expanded };
             foldout.style.flexGrow = 1;
             foldout.style.fontSize = 11;
             foldout.RegisterValueChangedCallback(e =>
@@ -272,6 +276,17 @@ namespace Wagenheimer.UnityUtils.Editor
             });
             _prefabFoldouts.Add(foldout);
             header.Add(foldout);
+
+            if (prefab == null)
+            {
+                var missing = UnityUtilsUIStyle.CreateBadge("NO PREFAB", "badge-error");
+                missing.style.marginRight = 6;
+                header.Add(missing);
+                container.style.backgroundColor = new Color(0.95f, 0.35f, 0.35f, 0.10f);
+                container.style.borderLeftWidth = 3;
+                container.style.borderLeftColor = Error;
+                container.style.paddingLeft = 4;
+            }
 
             if (snapshot != null)
             {
@@ -558,6 +573,50 @@ namespace Wagenheimer.UnityUtils.Editor
             label.style.color = Muted;
             label.style.whiteSpace = WhiteSpace.Normal;
             return label;
+        }
+
+        private VisualElement BuildIssuesBanner(SpawnPoolAudit.Result audit)
+        {
+            var box = new VisualElement();
+            box.style.marginTop = 4;
+            box.style.marginBottom = 4;
+            box.style.paddingLeft = 6;
+            box.style.paddingTop = 4;
+            box.style.paddingBottom = 4;
+            box.style.borderLeftWidth = 3;
+            box.style.borderLeftColor = Error;
+            box.style.backgroundColor = new Color(0.95f, 0.35f, 0.35f, 0.10f);
+
+            var text = new Label(SpawnPoolAudit.Describe(_pool, audit));
+            text.style.fontSize = 11;
+            text.style.color = Error;
+            text.style.whiteSpace = WhiteSpace.Normal;
+            box.Add(text);
+
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.marginTop = 4;
+
+            if (audit.EmptyIndices.Count > 0)
+                row.Add(UnityUtilsUIStyle.CreateButton($"Remove {audit.EmptyIndices.Count} Empty", "btn-danger",
+                    () => ApplyFix(SpawnPoolAudit.RemoveEmptyEntries)));
+
+            if (audit.DuplicateIndices.Count > 0)
+                row.Add(UnityUtilsUIStyle.CreateButton($"Remove {audit.DuplicateIndices.Count} Duplicate", "btn-danger",
+                    () => ApplyFix(SpawnPoolAudit.RemoveDuplicateEntries)));
+
+            row.Add(UnityUtilsUIStyle.CreateButton("Pool Checker", "btn-secondary", SpawnPoolCheckerWindow.Open));
+            box.Add(row);
+            return box;
+        }
+
+        private void ApplyFix(Func<SpawnPool, int> fix)
+        {
+            serializedObject.ApplyModifiedProperties();
+            fix(_pool);
+            serializedObject.Update();
+            RefreshPrefabList();
+            EditorApplication.RepaintHierarchyWindow();
         }
 
         private void AddPrefabPool()

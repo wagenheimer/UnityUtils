@@ -210,7 +210,9 @@ namespace Wagenheimer.UnityUtils.Pooling
 
                 if (option.prefab == null)
                 {
-                    LogWarning($"Initialization warning: pool '{poolName}' contains a PrefabPool with no prefab reference. Skipping.");
+                    // ValidateConfiguration already reported it with the entry number and path.
+                    if (!SpawnManager.Settings.validateOnAwake)
+                        LogWarning($"Per-Prefab Pool entry #{i + 1} (index {i}) has no prefab reference ('{GetHierarchyPath()}'). Skipping.");
                     continue;
                 }
 
@@ -920,7 +922,9 @@ namespace Wagenheimer.UnityUtils.Pooling
 
                 if (option.prefab == null)
                 {
-                    LogWarning($"Pool '{poolName}': PrefabPool at index {i} has no prefab.");
+                    LogWarning($"Pool '{poolName}': Per-Prefab Pool entry #{i + 1} (index {i}) has no prefab. " +
+                               $"GameObject: '{GetHierarchyPath()}'. Click this message to select the pool, or open " +
+                               "Tools > Wagenheimer > Unity Utils > Pooling > Pool Checker to remove empty entries.");
                     continue;
                 }
 
@@ -939,6 +943,15 @@ namespace Wagenheimer.UnityUtils.Pooling
                 if (option.preloadTime && option.preloadFrames > option.preloadAmount)
                     LogWarning($"Pool '{poolName}' ({option.prefab.name}): preload frames is greater than the preload amount; it will be clamped.");
             }
+        }
+
+        private string GetHierarchyPath()
+        {
+            var path = name;
+            for (var parent = transform.parent; parent != null; parent = parent.parent)
+                path = parent.name + "/" + path;
+
+            return gameObject.scene.IsValid() ? gameObject.scene.name + ": " + path : path;
         }
 
         internal void LogError(string message)
