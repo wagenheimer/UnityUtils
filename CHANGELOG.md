@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.47.1] - 2026-12-07
+
+### Fixed
+- flag and restore prefab scripts removed in the bootstrap scene
+
 ## [1.47.0] - 2026-12-07
 
 ### Added
