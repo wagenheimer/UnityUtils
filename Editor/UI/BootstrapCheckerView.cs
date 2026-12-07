@@ -24,6 +24,7 @@ namespace Wagenheimer.UnityUtils.Editor
         private Label _health;
         private VisualElement _overview;
         private VisualElement _prefabs;
+        private VisualElement _layout;
         private VisualElement _results;
         private Label _statusLabel;
         private Button _fixAllBtn;
@@ -59,6 +60,9 @@ namespace Wagenheimer.UnityUtils.Editor
                 "What BootstrapLoader will do at runtime, and where everything lives.", out _overview));
             scroll.Add(UnityUtilsUIStyle.CreateCard("Persistent Prefabs",
                 "Each prefab is instantiated once in the bootstrap scene and lives for the whole session.", out _prefabs));
+            scroll.Add(UnityUtilsUIStyle.CreateCard("Scene Layout",
+                "The correct layout: MasterAudio, each Playlist Controller and the managers are separate ROOT objects of the bootstrap scene, " +
+                "never children of one another. Sound Groups stay inside MasterAudio.", out _layout));
             scroll.Add(BuildDiagnosticsCard());
             scroll.Add(BuildOperationsCard());
 
@@ -148,6 +152,8 @@ namespace Wagenheimer.UnityUtils.Editor
             _overview.Add(BootstrapUI.BuildOverview(_status, () => RunCheck(false)));
             _prefabs.Clear();
             _prefabs.Add(BootstrapUI.BuildPrefabList(_status));
+            _layout.Clear();
+            _layout.Add(BootstrapUI.BuildSceneLayout(_status, () => RunCheck(false)));
             RenderResults();
         }
 

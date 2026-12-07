@@ -14,7 +14,7 @@ namespace Wagenheimer.UnityUtils.Editor
     /// <see cref="BootstrapSettings"/> inspector: chips, the setup overview, prefab rows,
     /// diagnostic rows grouped by category, and the multi-pass "Fix Everything" runner.
     /// </summary>
-    internal static class BootstrapUI
+    internal static partial class BootstrapUI
     {
         public static readonly Color Ok = new Color(0.30f, 0.80f, 0.50f);
         public static readonly Color Warn = new Color(0.95f, 0.70f, 0.20f);

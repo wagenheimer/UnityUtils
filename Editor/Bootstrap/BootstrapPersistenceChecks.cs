@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -16,7 +17,7 @@ namespace Wagenheimer.UnityUtils.Editor
     /// and DontDestroyOnLoad only works on root objects (on a child Unity logs a warning and the child survives only through
     /// its root). Knows the self-persisting objects of MasterAudio and Rewired by type name, so it needs neither package.
     /// </summary>
-    internal static class BootstrapPersistenceChecks
+    internal static partial class BootstrapPersistenceChecks
     {
         internal const string Category = "Persistence";
 
@@ -26,7 +27,7 @@ namespace Wagenheimer.UnityUtils.Editor
         private const string EventSystemType = "UnityEngine.EventSystems.EventSystem";
 
         private static readonly Regex SceneLoadCall = new Regex(@"SceneManager\s*\.\s*LoadScene(Async)?\s*\(([^;]*)", RegexOptions.Compiled);
-        private static readonly Dictionary<MonoScript, bool> CallsDontDestroyCache = new Dictionary<MonoScript, bool>();
+        private static readonly Dictionary<Type, bool> CallsDontDestroyCache = new Dictionary<Type, bool>();
 
         public static void Run(DiagnosticReport report, BootstrapStatus s, bool deep)
         {
@@ -140,6 +141,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 (broken ? "and these are destroyed with their non-persisting root. " : "and they survive only because their root persists. ") +
                 "Make each one a root object of the bootstrap scene (and remove it from inside other prefabs).",
                 broken ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
+                () => MoveSelfPersistingToRoot(s.ScenePath), "Move to Root", confirm: true,
                 ping: SourceAsset(audio[0].go),
                 details: audio.Select(n => $"{HierarchyPath(n.go)}  ({n.kind}{InsidePrefabNote(n.go)})").ToList());
         }
@@ -341,37 +343,54 @@ namespace Wagenheimer.UnityUtils.Editor
             return false;
         }
 
+        /// <summary>
+        /// Reads the compiled code (not the script text) of the component and its base classes, coroutines and lambdas
+        /// included, looking for a call to DontDestroyOnLoad: comments don't count and inherited calls (Main : MainBase) do.
+        /// </summary>
         private static bool CallsDontDestroyOnLoad(MonoBehaviour behaviour)
         {
-            var script = MonoScript.FromMonoBehaviour(behaviour);
-            if (script == null) return false;
-            if (CallsDontDestroyCache.TryGetValue(script, out var cached)) return cached;
+            var type = behaviour.GetType();
+            if (CallsDontDestroyCache.TryGetValue(type, out var cached)) return cached;
 
-            var path = AssetDatabase.GetAssetPath(script);
             var calls = false;
-            try
-            {
-                calls = !string.IsNullOrEmpty(path) && File.Exists(path) && File.ReadAllText(path).Contains("DontDestroyOnLoad(");
-            }
-            catch (IOException) { }
+            for (var t = type; !calls && t != null && t != typeof(MonoBehaviour); t = t.BaseType)
+                calls = TypeCallsDontDestroyOnLoad(t);
 
-            // Base classes (Main : MainBase) often hold the call.
-            for (var t = behaviour.GetType().BaseType; !calls && t != null && t != typeof(MonoBehaviour); t = t.BaseType)
-                calls = ScriptTextOf(t)?.Contains("DontDestroyOnLoad(") == true;
-
-            CallsDontDestroyCache[script] = calls;
-            return calls;
+            return CallsDontDestroyCache[type] = calls;
         }
 
-        private static string ScriptTextOf(Type type)
+        private static bool TypeCallsDontDestroyOnLoad(Type type)
         {
-            foreach (var guid in AssetDatabase.FindAssets(type.Name + " t:MonoScript"))
+            const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public |
+                                     BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+            return type.GetMethods(all).Any(MethodCallsDontDestroyOnLoad)
+                   || type.GetNestedTypes(all).Any(TypeCallsDontDestroyOnLoad);
+        }
+
+        private static bool MethodCallsDontDestroyOnLoad(MethodInfo method)
+        {
+            const byte call = 0x28;
+            byte[] il;
+            try { il = method.GetMethodBody()?.GetILAsByteArray(); }
+            catch (Exception) { return false; }
+            if (il == null) return false;
+
+            var typeArgs = method.DeclaringType?.IsGenericType == true ? method.DeclaringType.GetGenericArguments() : null;
+            var methodArgs = method.IsGenericMethod ? method.GetGenericArguments() : null;
+
+            for (var i = 0; i + 4 < il.Length; i++)
             {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                var script = AssetDatabase.LoadAssetAtPath<MonoScript>(path);
-                if (script != null && script.GetClass() == type) return File.ReadAllText(path);
+                // 0x06 is the MethodDef table, 0x0A MemberRef: anything else is operand bytes that look like a call.
+                if (il[i] != call || (il[i + 4] != 0x0A && il[i + 4] != 0x06)) continue;
+                try
+                {
+                    var target = method.Module.ResolveMethod(BitConverter.ToInt32(il, i + 1), typeArgs, methodArgs);
+                    if (target.Name == "DontDestroyOnLoad" && target.DeclaringType == typeof(UnityEngine.Object)) return true;
+                }
+                catch (Exception) { /* not a method token */ }
             }
-            return null;
+            return false;
         }
 
         /// <summary>"Assets/…/Script.cs:42 LoadScene(...)" for every scene load that is not additive.</summary>
@@ -416,7 +435,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
         private static bool? ReadBool(Component c, string field)
         {
-            var f = c.GetType().GetField(field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            var f = c.GetType().GetField(field, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             return f != null && f.FieldType == typeof(bool) ? (bool)f.GetValue(c) : ReadSerializedBool(c, field);
         }
 
