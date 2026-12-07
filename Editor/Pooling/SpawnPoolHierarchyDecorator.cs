@@ -35,7 +35,15 @@ namespace Wagenheimer.UnityUtils.Editor
 
         static SpawnPoolHierarchyDecorator()
         {
-            EditorApplication.hierarchyWindowItemOnGUI += OnHierarchyItem;
+#if UNITY_6000_5_OR_NEWER
+            EditorApplication.hierarchyWindowItemByEntityIdOnGUI += (id, rect) =>
+                OnHierarchyItem(EditorUtility.EntityIdToObject(id) as GameObject, rect);
+#else
+#pragma warning disable CS0618 // Obsolete (warning only) before Unity 6000.5; the EntityId API does not exist there.
+            EditorApplication.hierarchyWindowItemOnGUI += (id, rect) =>
+                OnHierarchyItem(EditorUtility.InstanceIDToObject(id) as GameObject, rect);
+#pragma warning restore CS0618
+#endif
         }
 
         [MenuItem(MenuPath, priority = 178)]
@@ -48,14 +56,9 @@ namespace Wagenheimer.UnityUtils.Editor
             return true;
         }
 
-        private static void OnHierarchyItem(int instanceId, Rect rowRect)
+        private static void OnHierarchyItem(GameObject go, Rect rowRect)
         {
-            if (!Enabled) return;
-
-#pragma warning disable CS0618 // InstanceIDToObject(int) is the only overload on older Unity versions.
-            var go = EditorUtility.InstanceIDToObject(instanceId) as GameObject;
-#pragma warning restore CS0618
-            if (go == null) return;
+            if (!Enabled || go == null) return;
 
             var pool = go.GetComponent<SpawnPool>();
             if (pool == null) return;
