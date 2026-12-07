@@ -84,6 +84,8 @@ namespace Wagenheimer.UnityUtils.Editor
 
             ScanSettings(log, result);
             ScanPackages(log, manifest, lockText, result);
+            var edm = FindGoogleEdmMigration(manifest, lockText);
+            if (edm != null) result.Findings.Add(edm);
             ScanStaleEdmCopy(manifest, result);
             ScanInput(result);
 
@@ -133,6 +135,7 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 var id = m.Groups["id"].Value;
                 if (!seen.Add(id) || !IsInManifest(manifest, id)) continue;
+                if (id == GoogleEdmId) continue; // read from the manifest by FindGoogleEdmMigration, not from the log
 
                 var dependents = DependentsOf(lockText, id);
                 Rules.TryGetValue(id, out var rule);
@@ -163,6 +166,41 @@ namespace Wagenheimer.UnityUtils.Editor
                                   (blockers.Count == 0 ? string.Empty : " Blocked: " + string.Join("; ", blockers) + ".")
                 });
             }
+        }
+
+        public const string GoogleEdmId = "com.google.external-dependency-manager";
+        public const string UnityEdmId = "com.unity.external-dependency-manager";
+
+        /// <summary>
+        /// Google's External Dependency Manager (EDM4U, deprecated by Google on 2026-10-26) listed in the manifest
+        /// without Unity's own package next to it. Read from the manifest, not the Editor log: Unity prints no
+        /// deprecation message for a git or OpenUPM install, so the log never mentions it.
+        /// Other packages that still depend on EDM4U (com.google.play.core and similar) do not block the switch:
+        /// they keep pulling it in, and Unity's package coexists with it and asks which one resolves.
+        /// </summary>
+        public static Finding FindGoogleEdmMigration()
+        {
+            var manifest = File.Exists(ManifestPath) ? File.ReadAllText(ManifestPath) : string.Empty;
+            var lockText = File.Exists(LockPath) ? File.ReadAllText(LockPath) : string.Empty;
+            return FindGoogleEdmMigration(manifest, lockText);
+        }
+
+        private static Finding FindGoogleEdmMigration(string manifest, string lockText)
+        {
+            if (!IsInManifest(manifest, GoogleEdmId) || IsInManifest(manifest, UnityEdmId)) return null;
+
+            var dependents = DependentsOf(lockText, GoogleEdmId);
+            return new Finding
+            {
+                Kind = Kind.ReplacePackage,
+                Target = GoogleEdmId,
+                Replacement = Rules[GoogleEdmId].ReplaceWith,
+                Fixable = true,
+                Description = $"Google's External Dependency Manager is deprecated: replace it with Unity's {Rules[GoogleEdmId].ReplaceWith}." +
+                              (dependents.Count == 0
+                                  ? string.Empty
+                                  : $" Still required by {string.Join(", ", dependents)}, which keep it as a dependency; when both are present Unity asks which one to use (Assets > External Dependency Manager).")
+            };
         }
 
         // An EDM copy imported from a .unitypackage, next to (or instead of) the UPM package, conflicts with it.
