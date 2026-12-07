@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.46.0] - 2026-12-07
+
+### Added
+- add Pool Checker and Hierarchy icons for SpawnPool problems
+
 ## [1.45.1] - 2026-12-06
 
 ### Fixed
