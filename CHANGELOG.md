@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.48.1] - 2026-12-08
+
+### Fixed
+- keep EDM4U in the manifest while packages still require it
+
 ## [1.48.0] - 2026-12-07
 
 ### Added
