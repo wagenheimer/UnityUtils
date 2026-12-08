@@ -25,6 +25,7 @@ namespace Wagenheimer.UnityUtils.Editor
             public string Description;
             public string Replacement;  // package id@version for ReplacePackage
             public bool Fixable;
+            public bool KeepTarget;     // ReplacePackage: add the replacement but leave the old entry (still required)
         }
 
         public sealed class Result
@@ -196,10 +197,13 @@ namespace Wagenheimer.UnityUtils.Editor
                 Target = GoogleEdmId,
                 Replacement = Rules[GoogleEdmId].ReplaceWith,
                 Fixable = true,
-                Description = $"Google's External Dependency Manager is deprecated: replace it with Unity's {Rules[GoogleEdmId].ReplaceWith}." +
-                              (dependents.Count == 0
-                                  ? string.Empty
-                                  : $" Still required by {string.Join(", ", dependents)}, which keep it as a dependency; when both are present Unity asks which one to use (Assets > External Dependency Manager).")
+                // A dependent asks for EDM4U by version (e.g. 1.2.185), which no registry serves: the manifest entry
+                // (git URL) is what satisfies it, so it must stay until those packages drop the dependency.
+                KeepTarget = dependents.Count > 0,
+                Description = dependents.Count == 0
+                    ? $"Google's External Dependency Manager is deprecated: replace it with Unity's {Rules[GoogleEdmId].ReplaceWith}."
+                    : $"Google's External Dependency Manager is deprecated: add Unity's {Rules[GoogleEdmId].ReplaceWith} and enable it. " +
+                      $"EDM4U stays in the manifest because {string.Join(", ", dependents)} still require it; Unity asks which one to use (Assets > External Dependency Manager)."
             };
         }
 
@@ -260,6 +264,15 @@ namespace Wagenheimer.UnityUtils.Editor
                 var lockText = File.Exists(LockPath) ? File.ReadAllText(LockPath) : string.Empty;
                 foreach (var f in packages)
                 {
+                    if (f.KeepTarget)
+                    {
+                        var keepParts = f.Replacement.Split('@');
+                        if (!IsInManifest(manifest, keepParts[0]))
+                            manifest = AddDependency(manifest, keepParts[0], keepParts[1]);
+                        done.Add($"added {f.Replacement} (kept {f.Target}, still required)");
+                        continue;
+                    }
+
                     manifest = RemoveDependency(manifest, f.Target);
 
                     // What the removed package pulled in (for example com.unity.analytics brings
