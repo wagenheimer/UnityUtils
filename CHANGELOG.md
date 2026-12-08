@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.48.2] - 2026-12-08
+
+### Fixed
+- load the bootstrap scene first when playing a content scene in the Editor
+
 ## [1.48.1] - 2026-12-08
 
 ### Fixed
