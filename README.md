@@ -12,7 +12,7 @@ Includes a modern **UI Toolkit Dashboard**, an automated **Bootstrap Diagnostic 
   - Centralized, high-performance editor hub replacing legacy IMGUI windows.
   - Dark-slate design system with real-time metric cards, responsive status badges, and tabbed workflow.
 - **Bootstrap Scene Kit & Diagnostic Checker**:
-  - Additively loads persistent singletons (`AudioManager`, `GameManager`, UI canvases, etc.) before any other scene's `Awake` runs.
+  - Additively loads persistent singletons (`AudioManager`, `GameManager`, UI canvases, etc.) as the game starts. In the Editor, pressing Play on any other Build Settings scene starts on the bootstrap scene first and then loads the open one, so its `Awake` already finds them.
   - Automatically handles playing directly from the bootstrap scene in Editor Play Mode by loading the first Build Settings scene additively.
   - **Diagnostic Checker (`BootstrapChecker`)**: Audits settings asset placement, scene presence on disk, Build Settings order (bootstrap must NOT be the first scene), and detects leaking prefabs in gameplay scenes with **One-Click Quick Fixes**.
 - **App file log + DEBUG button (`AppFileLog`)**:

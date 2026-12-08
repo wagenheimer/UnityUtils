@@ -5,13 +5,22 @@ namespace Wagenheimer.UnityUtils
 {
     /// <summary>
     /// Additively loads the bootstrap scene named in your <see cref="BootstrapSettings"/> asset
-    /// before any other scene's Awake runs — regardless of which scene Play (or the build) actually
-    /// starts from. See the package README for the full rationale.
+    /// as the game starts. A build's first scene still runs its Awake before the bootstrap scene is
+    /// loaded; in the Editor, pressing Play on any other build scene starts on the bootstrap scene and
+    /// loads that scene afterwards, so its Awake can rely on the persistent objects. See the package README for the full rationale.
     /// </summary>
     public static class BootstrapLoader
     {
         private const string SettingsResourcePath = "Wagenheimer/BootstrapSettings";
         private const string FallbackSettingsResourcePath = "BootstrapSettings";
+
+#if UNITY_EDITOR
+        /// <summary>Editor only: path of the scene to load once the bootstrap scene is running.</summary>
+        public const string PlayTargetSessionKey = "Wagenheimer.Bootstrap.PlayTarget";
+
+        /// <summary>Editor only: set while Play Mode was redirected to the bootstrap scene.</summary>
+        public const string RedirectedSessionKey = "Wagenheimer.Bootstrap.Redirected";
+#endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void EnsureBootstrapLoaded()
@@ -28,6 +37,10 @@ namespace Wagenheimer.UnityUtils
             // not remain stuck on an empty persistent-objects scene.
             if (string.Equals(activeScene.name, settings.BootstrapSceneName, System.StringComparison.OrdinalIgnoreCase))
             {
+#if UNITY_EDITOR
+                if (TryLoadPlayTarget())
+                    return;
+#endif
                 LoadFirstContentSceneAdditively(settings.BootstrapSceneName);
                 return;
             }
@@ -37,6 +50,43 @@ namespace Wagenheimer.UnityUtils
 
             SceneManager.LoadScene(settings.BootstrapSceneName, LoadSceneMode.Additive);
         }
+
+#if UNITY_EDITOR
+        private static bool TryLoadPlayTarget()
+        {
+            var path = UnityEditor.SessionState.GetString(PlayTargetSessionKey, "");
+            if (string.IsNullOrEmpty(path))
+                return false;
+
+            UnityEditor.SessionState.EraseString(PlayTargetSessionKey);
+            UnityEditor.SessionState.SetString(RedirectedSessionKey, "1");
+
+            var host = new GameObject("BootstrapPlayTargetLoader") { hideFlags = HideFlags.HideInHierarchy };
+            Object.DontDestroyOnLoad(host);
+            host.AddComponent<PlayTargetLoader>().ScenePath = path;
+            return true;
+        }
+
+        private sealed class PlayTargetLoader : MonoBehaviour
+        {
+            public string ScenePath;
+
+            private System.Collections.IEnumerator Start()
+            {
+                // One frame so the bootstrap objects have run Awake and Start (save data loaded).
+                yield return null;
+
+                yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                    ScenePath, new LoadSceneParameters(LoadSceneMode.Additive));
+
+                var loaded = SceneManager.GetSceneByPath(ScenePath);
+                if (loaded.IsValid())
+                    SceneManager.SetActiveScene(loaded);
+
+                Destroy(gameObject);
+            }
+        }
+#endif
 
         private static void LoadFirstContentSceneAdditively(string bootstrapSceneName)
         {
