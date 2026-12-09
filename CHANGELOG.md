@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.49.1] - 2026-12-09
+
+### Changed
+- chore: remove the shader warmup runtime in favor of Unity's built-in one
+
 ## [1.49.0] - 2026-12-09
 
 ### Added
