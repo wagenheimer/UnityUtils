@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.49.0] - 2026-12-09
+
+### Added
+- reusable shader warmup with per-platform graphics state collections
+
 ## [1.48.2] - 2026-12-08
 
 ### Fixed
