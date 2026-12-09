@@ -290,3 +290,13 @@ MIT © [Cezar Wagenheimer](https://github.com/wagenheimer)
 [I2 Localization](https://github.com/wagenheimer/UnityI2Localization)
 
 Explore every project at **[wagenheimer.com/opensource](https://wagenheimer.com/opensource)**.
+
+## Shader warmup
+
+Compiles shaders before they are first drawn, a few per frame, to avoid hitches and ANRs.
+
+1. **Tools → Wagenheimer → Unity Utils → Shaders → Create or Refresh Warmup Settings**.
+2. Enable *Trace In Development Builds* (Unity 6000.5+), run a development build on a real device, play through the content and send the app to the background. The `.graphicsstate` file is written to `persistentDataPath` (and sent to the Editor when the Profiler is connected).
+3. Copy the file into `Assets/` and run step 1 again. One collection per platform and graphics API; the right one is picked at runtime.
+
+A loading screen can wait on `ShaderWarmup.IsDone`.
