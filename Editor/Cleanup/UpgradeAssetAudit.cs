@@ -28,7 +28,7 @@ namespace Wagenheimer.UnityUtils.Editor
         public struct MigrationResult
         {
             public int Migrated;
-            public List<string> WithoutExternalMaterial; // switched, but no project material matched: check the look
+            public List<string> LeftUnchanged; // switching would change what they show: settings restored
         }
 
         // Lowest object version each type may have, as Unity 6.7 reports it.
@@ -181,13 +181,14 @@ namespace Wagenheimer.UnityUtils.Editor
         }
 
         /// <summary>
-        /// Switches each model to In Prefab and points its materials back at the ones already in the project, using
-        /// the naming and search rules the model was already imported with.
+        /// Switches each model to In Prefab and keeps every renderer slot showing the project material it showed
+        /// before. Unity's own search by name is not used: with materials named after textures it merges different
+        /// materials into one. A model that cannot keep its look gets its import settings back and is reported.
         /// </summary>
         public static IEnumerator MigrateMaterialsRoutine(CleanupProgress progress, IList<string> paths,
             Action<MigrationResult> done)
         {
-            var result = new MigrationResult { WithoutExternalMaterial = new List<string>() };
+            var result = new MigrationResult { LeftUnchanged = new List<string>() };
             progress.NextStage("Moving models to the In Prefab material location", paths.Count);
 
             foreach (var path in paths)
@@ -197,27 +198,85 @@ namespace Wagenheimer.UnityUtils.Editor
 
                 if (!(AssetImporter.GetAtPath(path) is ModelImporter importer)) continue;
 
+                var metaPath = path + ".meta";
+                byte[] meta = null;
+                var preserved = false;
                 try
                 {
+                    meta = File.ReadAllBytes(metaPath);
+                    var before = ReadSlots(path);
                     importer.materialLocation = ModelImporterMaterialLocation.InPrefab;
-                    importer.SaveAndReimport(); // the remap search needs the materials this import declares
+                    importer.SaveAndReimport(); // the slots now hold what In Prefab gives on its own
 
-                    if (importer.SearchAndRemapMaterials(importer.materialName, importer.materialSearch))
-                        importer.SaveAndReimport();
+                    RemapSlots(importer, path, before);
 
-                    result.Migrated++;
-                    if (!importer.GetExternalObjectMap().Any(p => p.Value is Material))
-                        result.WithoutExternalMaterial.Add(path);
+                    var after = ReadSlots(path);
+                    preserved = before.Count == after.Count &&
+                                before.All(slot => after.TryGetValue(slot.Key, out var now) && now == slot.Value);
                 }
                 catch (Exception ex)
                 {
                     Debug.LogWarning($"[Cleanup] Could not migrate the materials of '{path}': {ex.Message}");
                 }
 
+                if (preserved) result.Migrated++;
+                else
+                {
+                    if (meta != null)
+                    {
+                        File.WriteAllBytes(metaPath, meta);
+                        AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                    }
+
+                    result.LeftUnchanged.Add(path);
+                }
+
                 yield return null;
             }
 
             done(result);
+        }
+
+        // Points each source material of the model back at the material its slot showed before. A slot holds either
+        // the material embedded in the model or one an older remap (ignored while External) already chose.
+        private static void RemapSlots(ModelImporter importer, string path, Dictionary<string, Material> before)
+        {
+            var map = importer.GetExternalObjectMap();
+            var remapped = new HashSet<string>();
+
+            foreach (var slot in ReadSlots(path))
+            {
+                var current = slot.Value;
+                if (current == null || !before.TryGetValue(slot.Key, out var old) || old == null || old == current)
+                    continue;
+
+                var source = AssetDatabase.GetAssetPath(current) == path
+                    ? current.name
+                    : map.Where(p => p.Value == current).Select(p => p.Key.name).FirstOrDefault();
+                if (source == null || !remapped.Add(source)) continue;
+
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), source), old);
+            }
+
+            if (remapped.Count > 0) importer.SaveAndReimport();
+        }
+
+        // Material of every renderer slot of a model, keyed by hierarchy position and slot number.
+        private static Dictionary<string, Material> ReadSlots(string path)
+        {
+            var slots = new Dictionary<string, Material>();
+            var root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (root == null) return slots;
+
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (var r = 0; r < renderers.Length; r++)
+            {
+                var materials = renderers[r].sharedMaterials;
+                for (var i = 0; i < materials.Length; i++)
+                    slots[r + ":" + renderers[r].name + ":" + i] = materials[i];
+            }
+
+            return slots;
         }
 
         private static int ReadVersion(string path, string type)

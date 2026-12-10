@@ -31,6 +31,7 @@
 
 /* ---------------- HEADER BANNER ---------------- */
 .header-banner {
+    flex-shrink: 0;
     background-color: var(--bg-secondary);
     border-color: var(--border-color);
     border-width: 1px;
@@ -524,6 +525,7 @@
 
 /* ---------------- CLEANUP TAB: ACTION BAR, PROGRESS, SECTIONS ---------------- */
 .cleanup-topbar {
+    flex-shrink: 0;
     flex-direction: column;
     padding-bottom: 6px;
     margin-bottom: 6px;

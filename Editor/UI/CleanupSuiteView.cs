@@ -1101,13 +1101,13 @@ namespace Wagenheimer.UnityUtils.Editor
             yield return UpgradeAssetAudit.MigrateMaterialsRoutine(p, _externalMaterialModels, r => result = r);
             yield return MaterialsScanRoutine(p);
 
-            var unmatched = result.WithoutExternalMaterial;
+            var unmatched = result.LeftUnchanged;
             if (unmatched != null && unmatched.Count > 0)
-                Debug.LogWarning("[Cleanup] No project material matched these models; check how they look:\n" +
+                Debug.LogWarning("[Cleanup] Left unchanged, In Prefab would change their materials:\n" +
                                  string.Join("\n", unmatched));
 
             SetStatus($"Migrated {result.Migrated} model(s)" +
-                      (unmatched != null && unmatched.Count > 0 ? $"; {unmatched.Count} to check (see Console)." : "."));
+                      (unmatched != null && unmatched.Count > 0 ? $"; {unmatched.Count} left unchanged to keep their look (see Console)." : "."));
         }
 
         private IEnumerator BloatScan(CleanupProgress p, Module module, string stage, Func<ProjectBloatAudit.Result> scan,
