@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.50.2] - 2026-12-10
+
+### Fixed
+- re-save importer settings reported by their .meta path
+
 ## [1.50.1] - 2026-12-10
 
 ### Fixed
