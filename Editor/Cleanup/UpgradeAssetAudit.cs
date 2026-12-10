@@ -153,7 +153,9 @@ namespace Wagenheimer.UnityUtils.Editor
             {
                 var batch = paths.Skip(i).Take(batchSize).ToArray();
                 progress.AdvanceBy(batch.Length, batch[0]);
-                AssetDatabase.ForceReserializeAssets(batch);
+                // Unity reports importer settings by their .meta path, but only takes the asset path to re-save them.
+                AssetDatabase.ForceReserializeAssets(batch.Select(p =>
+                    p.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) ? p.Substring(0, p.Length - 5) : p));
                 resaved.AddRange(batch);
                 yield return null;
             }
