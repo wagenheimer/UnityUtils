@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.50.0] - 2026-12-10
+
+### Added
+- Unity upgrade assistant in Project Cleanup (re-save old assets, migrate external materials, ParticleSystem rewrites)
+
 ## [1.49.1] - 2026-12-09
 
 ### Changed
