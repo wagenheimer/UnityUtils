@@ -52,6 +52,9 @@ namespace Wagenheimer.UnityUtils.Editor
             IsObsolete(typeof(EditorApplication), "playmodeStateChanged") &&
             typeof(EditorApplication).GetEvent("playModeStateChanged", AnyStatic) != null;
 
+        private static readonly bool ParticleStartSpeedIsObsolete = IsObsolete(
+            Type.GetType("UnityEngine.ParticleSystem, UnityEngine.ParticleSystemModule", false), "startSpeed");
+
         /// <summary>PlayerSettings methods whose BuildTargetGroup overload is obsolete and that have a NamedBuildTarget one.</summary>
         private static readonly HashSet<string> NamedBuildTargetMethods = FindNamedBuildTargetMethods();
 
@@ -147,6 +150,73 @@ namespace Wagenheimer.UnityUtils.Editor
             }
 
             if (PlayModeEventIsObsolete) AddPlayModeEventEdits(text, edits, lineStarts, shouldSkip);
+            if (ParticleStartSpeedIsObsolete) AddParticleSystemEdits(text, edits, lineStarts, shouldSkip);
+        }
+
+        // ParticleSystem's old shortcut properties. The modules are structs, so a write needs a local copy.
+        private static readonly Dictionary<string, (string Module, string Property)> ParticleProperties =
+            new Dictionary<string, (string, string)>
+            {
+                { "startSpeed", ("main", "startSpeedMultiplier") },
+                { "startSize", ("main", "startSizeMultiplier") },
+                { "startLifetime", ("main", "startLifetimeMultiplier") },
+                { "emissionRate", ("emission", "rateOverTimeMultiplier") }
+            };
+
+        private static readonly Regex ParticleDeclaration = new Regex(
+            @"\bParticleSystem\s+(?<name>[A-Za-z_]\w*)\s*[;=,){]", RegexOptions.CultureInvariant);
+
+        private static void AddParticleSystemEdits(string text, List<Edit> edits, List<int> lineStarts, Func<int, bool> shouldSkip)
+        {
+            if (!text.Contains("ParticleSystem")) return;
+
+            // Only expressions known to be a ParticleSystem: GetComponent<ParticleSystem>() and names declared here.
+            var targets = new List<string>
+            {
+                @"(?:[A-Za-z_]\w*\s*\.\s*)*GetComponent\s*<\s*ParticleSystem\s*>\s*\(\s*\)"
+            };
+            targets.AddRange(ParticleDeclaration.Matches(text).Cast<Match>()
+                .Select(m => @"(?:this\.)?" + Regex.Escape(m.Groups["name"].Value)).Distinct());
+
+            var access = @"(?<![\w.])(?<obj>" + string.Join("|", targets) + @")\s*\.\s*(?<prop>" +
+                         string.Join("|", ParticleProperties.Keys) + @")\b";
+            var read = new Regex(access + @"(?!\s*(?:(?:[-+*/])?=(?!=)|\+\+|--))");
+            var write = new Regex(access + @"\s*(?<op>[-+*/]?=)(?!=)\s*(?<value>[^;{}]+);");
+
+            string ReadReplacement(Match m)
+            {
+                var property = ParticleProperties[m.Groups["prop"].Value];
+                return $"{m.Groups["obj"].Value}.{property.Module}.{property.Property}";
+            }
+
+            var written = new List<Match>();
+            foreach (Match m in write.Matches(text))
+            {
+                if (!StartsStatement(text, m.Index)) continue;
+
+                written.Add(m);
+                var property = ParticleProperties[m.Groups["prop"].Value];
+                var local = property.Module == "main" ? "particleMain" : "particleEmission";
+                var value = read.Replace(m.Groups["value"].Value.Trim(), ReadReplacement);
+                AddReplace(edits, lineStarts, shouldSkip, m,
+                    $"{{ var {local} = {m.Groups["obj"].Value}.{property.Module}; " +
+                    $"{local}.{property.Property} {m.Groups["op"].Value} {value}; }}");
+            }
+
+            foreach (Match m in read.Matches(text))
+            {
+                if (written.Any(w => m.Index >= w.Index && m.Index < w.Index + w.Length)) continue;
+                AddReplace(edits, lineStarts, shouldSkip, m, ReadReplacement(m));
+            }
+        }
+
+        // A write can only become a block where a statement begins (not in "a = b.startSize = 1").
+        private static bool StartsStatement(string text, int index)
+        {
+            var i = index - 1;
+            while (i >= 0 && char.IsWhiteSpace(text[i])) i--;
+            if (i < 0 || text[i] == ';' || text[i] == '{' || text[i] == '}' || text[i] == ')') return true;
+            return i >= 3 && string.CompareOrdinal(text, i - 3, "else", 0, 4) == 0;
         }
 
         private static void AddImageEffectsEdits(string text, List<Edit> edits, List<int> lineStarts, Func<int, bool> shouldSkip)

@@ -52,6 +52,8 @@ namespace Wagenheimer.UnityUtils.Editor
         private readonly Module _size = new Module { Title = "Build Size", CleanText = "Nothing large" };
         private readonly Module _upgrade = new Module { Title = "Unity Upgrade Warnings", CleanText = "Up to date" };
         private ProjectUpgradeAudit.Result _upgradeResult;
+        private readonly Module _oldAssets = new Module { Title = "Assets in an Old Format", CleanText = "All current" };
+        private readonly Module _materials = new Module { Title = "External Model Materials", CleanText = "None" };
         private ProjectBloatAudit.Result _samplesResult;
         private ProjectBloatAudit.Result _texturesResult;
         private const string AutoScanPref = "WagenheimerUnityUtils.Cleanup.AutoScan";
@@ -216,6 +218,23 @@ namespace Wagenheimer.UnityUtils.Editor
                 {
                     bar.Add(UnityUtilsUIStyle.CreateButton("Scan", "btn-secondary", () => StartTask("Reading Unity upgrade warnings", UpgradeScanRoutine)));
                     bar.Add(UnityUtilsUIStyle.CreateButton("Fix: Apply Upgrades", "btn-primary", ConfirmAndUpgrade));
+                }));
+
+            scroll.Add(BuildCard(_oldAssets,
+                "Materials, meshes, controllers and other files saved below the minimum version this Unity supports, " +
+                "found on disk and in the Editor log. Re-saving upgrades them.",
+                bar =>
+                {
+                    bar.Add(UnityUtilsUIStyle.CreateButton("Scan", "btn-secondary", () => StartTask("Scanning assets in an old format", OldAssetsScanRoutine)));
+                    bar.Add(UnityUtilsUIStyle.CreateButton("Fix: Re-save Them", "btn-primary", ConfirmAndReserialize));
+                }));
+            scroll.Add(BuildCard(_materials,
+                "Models still set to the External material location, which Unity no longer supports. The fix switches them " +
+                "to In Prefab and remaps the materials already in the project.",
+                bar =>
+                {
+                    bar.Add(UnityUtilsUIStyle.CreateButton("Scan", "btn-secondary", () => StartTask("Scanning model materials", MaterialsScanRoutine)));
+                    bar.Add(UnityUtilsUIStyle.CreateButton("Fix: Move to In Prefab", "btn-primary", ConfirmAndMigrateMaterials));
                 }));
 
             AddSection(scroll, "Project Weight");
@@ -518,11 +537,17 @@ namespace Wagenheimer.UnityUtils.Editor
         private IEnumerator FullScanRoutine(CleanupProgress p)
         {
 #if WAGENHEIMER_UNITYUTILS_IAP
-            p.SetStageCount(14);
+            p.SetStageCount(16);
 #else
-            p.SetStageCount(13);
+            p.SetStageCount(15);
 #endif
             yield return UpgradeScanRoutine(p);
+            if (p.CancelRequested) yield break;
+
+            yield return OldAssetsScanRoutine(p);
+            if (p.CancelRequested) yield break;
+
+            yield return MaterialsScanRoutine(p);
             if (p.CancelRequested) yield break;
 
             yield return AudioScanRoutine(p);
@@ -965,6 +990,124 @@ namespace Wagenheimer.UnityUtils.Editor
             _upgradeResult = ProjectUpgradeAudit.Scan();
             SetIssues(_upgrade, _upgradeResult.Count);
             SetStatus("Unity upgrades: " + summary);
+        }
+
+        private List<string> _oldAssetPaths = new List<string>();
+        private List<string> _externalMaterialModels = new List<string>();
+
+        private IEnumerator OldAssetsScanRoutine(CleanupProgress p)
+        {
+            p.NextStage("Scanning assets in an old format", 1);
+            p.SetDetail("Reading asset headers and the Editor log...");
+            yield return null;
+
+            var found = UpgradeAssetAudit.ScanOldAssets(out var skipped);
+            p.Advance("Done");
+            _oldAssetPaths = found.Select(a => a.Path).ToList();
+
+            var items = found.Select(a => new CleanupIssueItem
+            {
+                AssetPath = a.Path,
+                TargetName = System.IO.Path.GetFileName(a.Path),
+                Description = a.Type.Length > 0
+                    ? $"{a.Type} at version {a.Version} (minimum {a.Minimum})"
+                    : "File format from before Unity 2019.1",
+                Category = a.Type.Length > 0 ? a.Type : "Old file",
+                Count = 1
+            }).ToList();
+
+            SetIssues(_oldAssets, found.Count);
+            RenderScanResults(_oldAssets, found.Count, "No asset below the supported version." + SkippedNote(skipped),
+                "Assets in an Old Format", $"{found.Count} file(s) Unity warns about." + SkippedNote(skipped),
+                "Commit first, then re-save: the files change on disk but keep their GUIDs.",
+                found.Count > 0 ? "Re-save Them" : null, null, null, items, found.Count > 0 ? (Action)ConfirmAndReserialize : null);
+            SetStatus($"{_oldAssets.Title}: {found.Count} file(s).");
+        }
+
+        private static string SkippedNote(int skipped) => skipped == 0 ? string.Empty
+            : $" {skipped} more in sample/demo folders (enable 'Include third-party samples and demos').";
+
+        private void ConfirmAndReserialize()
+        {
+            if (_oldAssetPaths.Count == 0)
+            {
+                SetStatus("Assets in an old format: nothing listed. Scan first.");
+                return;
+            }
+
+            if (!EditorUtility.DisplayDialog("Re-save old assets",
+                    $"Re-saves {_oldAssetPaths.Count} file(s) in the current format. Make sure your work is committed first.",
+                    "Re-save", "Cancel"))
+                return;
+
+            StartTask("Re-saving old assets", OldAssetsFixRoutine);
+        }
+
+        private IEnumerator OldAssetsFixRoutine(CleanupProgress p)
+        {
+            var sent = 0;
+            yield return UpgradeAssetAudit.ReserializeRoutine(p, _oldAssetPaths, n => sent = n);
+            yield return OldAssetsScanRoutine(p);
+            SetStatus($"Re-saved {sent} file(s); {_oldAssetPaths.Count} still old.");
+        }
+
+        private IEnumerator MaterialsScanRoutine(CleanupProgress p)
+        {
+            p.NextStage("Scanning model materials", 1);
+            p.SetDetail("Reading model import settings...");
+            yield return null;
+
+            _externalMaterialModels = UpgradeAssetAudit.ScanExternalMaterialModels(out var skipped);
+            p.Advance("Done");
+
+            var count = _externalMaterialModels.Count;
+            var items = _externalMaterialModels.Select(path => new CleanupIssueItem
+            {
+                AssetPath = path,
+                TargetName = System.IO.Path.GetFileName(path),
+                Description = "Material location is External",
+                Category = "Model",
+                Count = 1
+            }).ToList();
+
+            SetIssues(_materials, count);
+            RenderScanResults(_materials, count, "No model uses the External material location." + SkippedNote(skipped),
+                "External Model Materials", $"{count} model(s)." + SkippedNote(skipped),
+                "Commit first: every model is reimported. Afterwards, check how they look in your scenes.",
+                count > 0 ? "Move to In Prefab" : null, null, null, items, count > 0 ? (Action)ConfirmAndMigrateMaterials : null);
+            SetStatus($"{_materials.Title}: {count} model(s).");
+        }
+
+        private void ConfirmAndMigrateMaterials()
+        {
+            if (_externalMaterialModels.Count == 0)
+            {
+                SetStatus("External model materials: nothing listed. Scan first.");
+                return;
+            }
+
+            if (!EditorUtility.DisplayDialog("Move materials to In Prefab",
+                    $"Changes the import settings of {_externalMaterialModels.Count} model(s) and reimports them. " +
+                    "Make sure your work is committed first, and check the models afterwards.",
+                    "Migrate", "Cancel"))
+                return;
+
+            StartTask("Migrating model materials", MaterialsFixRoutine);
+        }
+
+        private IEnumerator MaterialsFixRoutine(CleanupProgress p)
+        {
+            var result = default(UpgradeAssetAudit.MigrationResult);
+            yield return UpgradeAssetAudit.MigrateMaterialsRoutine(p, _externalMaterialModels, r => result = r);
+            yield return MaterialsScanRoutine(p);
+
+            var unmatched = result.WithoutExternalMaterial;
+            if (unmatched != null && unmatched.Count > 0)
+                Debug.LogWarning("[Cleanup] No project material matched these models; check how they look:\n" +
+                                 string.Join("\n", unmatched));
+
+            SetStatus($"Migrated {result.Migrated} model(s)" +
+                      (unmatched != null && unmatched.Count > 0 ? $"; {unmatched.Count} to check (see Console)." : "."));
         }
 
         private IEnumerator BloatScan(CleanupProgress p, Module module, string stage, Func<ProjectBloatAudit.Result> scan,
@@ -1733,7 +1876,7 @@ namespace Wagenheimer.UnityUtils.Editor
         {
             if (_healthLabel == null) return;
 
-            var modules = new[] { _audio, _scripts, _tmp, _anim, _legacy, _pool, _slim, _urp, _samples, _textures, _size, _iap, _findings, _code };
+            var modules = new[] { _audio, _scripts, _tmp, _anim, _legacy, _pool, _slim, _urp, _samples, _textures, _size, _iap, _findings, _code, _upgrade, _oldAssets, _materials };
             var scanned = 0;
             var withIssues = 0;
             var totalIssues = 0;

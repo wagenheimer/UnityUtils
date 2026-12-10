@@ -21,6 +21,7 @@ Includes a modern **UI Toolkit Dashboard**, an automated **Bootstrap Diagnostic 
   - **AppMemoryGuard**: logs a memory summary every 30 s in development builds and, on the OS low-memory warning, logs the numbers and unloads unused assets.
   - Store builds are untouched: the button and upload are off unless `allowInReleaseBuilds` is ticked.
 - **Toast and BusyOverlay**: code-built UI, no prefab. Toast.Show(message) is a non-blocking bottom message; BusyOverlay.Show(text) / BusyOverlay.Hide() dims the screen with animated dots and blocks taps (self-hides after 70 s).
+- **Unity upgrade assistant** (Project Cleanup): re-saves assets below the supported format version, moves models off the removed External material location and lists upgrade problems that need manual work. Commit before running its fixes.
 - **Project Cleanup Suite**:
   - **Audio Listener Cleaner**: Removes duplicate `AudioListener` components across scenes and prefabs, enforcing a single persistent listener.
   - **Missing Script Cleaner**: Detects and strips missing MonoBehaviour script references across all scenes and prefabs. It also finds the ones that live on no GameObject, which Unity reports at runtime as `Game Object '<null>'`: ScriptableObjects whose class is gone (old SDK settings in `Resources`, Preloaded Assets), StateMachineBehaviours and Timeline clips. Fix moves orphaned ScriptableObject assets to the trash and cleans Preloaded Assets; sub-assets inside controllers and timelines are listed for manual review.

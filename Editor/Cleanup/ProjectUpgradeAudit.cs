@@ -16,7 +16,7 @@ namespace Wagenheimer.UnityUtils.Editor
     /// </summary>
     public static class ProjectUpgradeAudit
     {
-        public enum Kind { OutdatedSettings, ReplacePackage, RemovePackage, DeprecatedPackage, LegacyInput, StaleAssetsCopy }
+        public enum Kind { OutdatedSettings, ReplacePackage, RemovePackage, DeprecatedPackage, LegacyInput, StaleAssetsCopy, ContentProblem }
 
         public sealed class Finding
         {
@@ -89,6 +89,7 @@ namespace Wagenheimer.UnityUtils.Editor
             if (edm != null) result.Findings.Add(edm);
             ScanStaleEdmCopy(manifest, result);
             ScanInput(result);
+            ScanContentProblems(log, result);
 
             foreach (var f in result.Findings)
             {
@@ -102,8 +103,50 @@ namespace Wagenheimer.UnityUtils.Editor
                 });
             }
 
-            result.Note = logNote;
+            result.Note = logNote ?? DescribeNoise(log);
             return result;
+        }
+
+        private static readonly Regex LegacyClipRegex = new Regex(
+            "The legacy Animation Clip \"(?<clip>[^\"]+)\" cannot be used in the State \"(?<state>[^\"]+)\"",
+            RegexOptions.Compiled);
+
+        private static readonly Regex MissingTreeRegex = new Regex("Tree prefab at index (?<i>\\d+) is missing",
+            RegexOptions.Compiled);
+
+        // Warnings about the project's own content that no automatic fix can decide: listed for manual work.
+        private static void ScanContentProblems(string log, Result result)
+        {
+            var seen = new HashSet<string>();
+            foreach (Match m in LegacyClipRegex.Matches(log))
+            {
+                var clip = m.Groups["clip"].Value;
+                if (!seen.Add("clip " + clip)) continue;
+                result.Findings.Add(new Finding
+                {
+                    Kind = Kind.ContentProblem, Target = clip,
+                    Description = $"Legacy animation clip used by the Animator state '{m.Groups["state"].Value}': reimport its model as Generic or Humanoid."
+                });
+            }
+
+            foreach (Match m in MissingTreeRegex.Matches(log))
+            {
+                var index = m.Groups["i"].Value;
+                if (!seen.Add("tree " + index)) continue;
+                result.Findings.Add(new Finding
+                {
+                    Kind = Kind.ContentProblem, Target = "Terrain tree " + index,
+                    Description = "A terrain tree prototype has no prefab: assign or remove it in the Terrain's Paint Trees tool."
+                });
+            }
+        }
+
+        // Leak messages from import workers are not caused by project code: say so instead of listing them.
+        private static string DescribeNoise(string log)
+        {
+            var leaks = Regex.Matches(log, "remaining Allocations on the JobTempAlloc").Count;
+            return leaks == 0 ? null
+                : $"{leaks} JobTempAlloc leak message(s) in the log: not project code. If they come from the asset import after the upgrade, they stop once it is done.";
         }
 
         private static void ScanSettings(string log, Result result)
@@ -304,7 +347,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
         #region Helpers
 
-        private static string ReadEditorLog(out string note)
+        internal static string ReadEditorLog(out string note)
         {
             note = null;
             var path = Application.consoleLogPath;

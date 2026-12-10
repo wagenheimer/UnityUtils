@@ -19,7 +19,7 @@ namespace Wagenheimer.UnityUtils.Editor
     /// <item><description>Obsolete <c>FindObjectOfType</c>/<c>FindObjectsOfType</c> and the obsolete sort-mode overloads of
     /// <c>FindObjectsByType</c> are migrated to the replacement the installed Unity version offers.</description></item>
     /// <item><description>Other obsolete Unity APIs (see CodeModernizerRules): FindFirstObjectByType, SystemInfo.supportsImageEffects,
-    /// UnityWebRequest.isNetworkError/isHttpError, Rigidbody2D.isKinematic, AssetDatabase.ImportPackage, PlayerSettings
+    /// UnityWebRequest.isNetworkError/isHttpError, Rigidbody2D.isKinematic, ParticleSystem.startSpeed/startSize/startLifetime/emissionRate, AssetDatabase.ImportPackage, PlayerSettings
     /// BuildTargetGroup overloads and EditorApplication.playmodeStateChanged.</description></item>
     /// <item><description>The deprecated <c>com.unity.analytics</c> API: <c>Analytics.CustomEvent(...)</c> statements are
     /// migrated to <c>Wagenheimer.Tracking.GameAnalytics.Track(...)</c> (Unity Analytics, package
