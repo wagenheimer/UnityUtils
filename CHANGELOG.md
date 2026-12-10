@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.50.1] - 2026-12-10
+
+### Fixed
+- keep each model's materials when moving to In Prefab, and stop the hub header shrinking
+
 ## [1.50.0] - 2026-12-10
 
 ### Added
