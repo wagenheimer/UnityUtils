@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.52.0] - 2026-12-11
+
+### Added
+- migrate Master Audio Event Sounds saved with a removed spawn mode
+
 ## [1.51.0] - 2026-12-11
 
 ### Added
