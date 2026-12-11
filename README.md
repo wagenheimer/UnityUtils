@@ -44,14 +44,14 @@ Includes a modern **UI Toolkit Dashboard**, an automated **Bootstrap Diagnostic 
   - Built-in best-practices guide explaining every rule.
 - **Pooling System (PoolManager replacement)**:
   - Source-compatible `SpawnPool` / `PrefabPool` / `SpawnManager.Pools` API with O(1) lookups, FIFO/LIFO reuse and allocation-free delayed despawn/audio/particle scheduling.
-  - UI Toolkit `SpawnPool` inspector with per-prefab cards, validation and live counters, plus a runtime `PoolDebugOverlay` (`F8`) with search, Despawn/Trim actions and a copyable report.
+  - UI Toolkit `SpawnPool` inspector with per-prefab cards, validation and live counters, plus a runtime `PoolDebugOverlay` (`F8`) with search, Despawn/Trim actions and a copyable report (the runtime overlay requires `com.wagenheimer.debugkit` (`https://github.com/wagenheimer/UnityDebugKit.git#v1.0.0`)).
   - **Automatic legacy migration** from Path-o-logical PoolManager: detects `SpawnPool`/`PreRuntimePoolItem` components, preserves serialized data, rewrites `using PathologicalGames;`, moves the old plugin out of `Assets`, and keeps a full backup with one-click restore.
 - **Android App Bundle Size Warning Tool**:
   - Inspects and toggles Unity's built-in 200 MB App Bundle size validation warning (`Player Settings > Other Settings > Warn about App Bundle size`) directly from menus or automated CI build scripts.
 - **Runtime Optimization Helpers**:
   - `SingleAudioListener`: Enforces a single active AudioListener at runtime across additively loaded scenes.
   - `CLZF2`: Zero-dependency, high-speed LZF byte compression and decompression routines.
-  - `DebugConsoleOverlay`: Reusable in-game **UI Toolkit console** that captures everything logged through `Debug.Log`/`LogWarning`/`LogError`/exceptions. Level filters (Log/Warning/Error), per-entry stack traces (click to expand), Clear/Copy, scroll with auto-tail, minimize/maximize, zoom (A-/A+) and a floating toggle (hotkey, default `F9`). Auto-initializes in the Editor and Development Builds and ships its own `PanelSettings` + theme so it renders in player builds — no per-project setup.
+  - `DebugConsoleOverlay`: Reusable in-game **UI Toolkit console** that captures everything logged through `Debug.Log`/`LogWarning`/`LogError`/exceptions. Level filters (Log/Warning/Error), per-entry stack traces (click to expand), Clear/Copy, scroll with auto-tail, and a hotkey (default `F9`). It is a page of the shared DebugKit window and requires `com.wagenheimer.debugkit` (`https://github.com/wagenheimer/UnityDebugKit.git#v1.0.0`); without it the component compiles and does nothing. Auto-initializes in the Editor and Development Builds.
 
 ---
 
@@ -163,7 +163,8 @@ public class Bullet : MonoBehaviour, IPoolable
 ```
 
 The runtime overlay is toggled with `F8` (configurable) and can be created manually with
-`PoolDebugOverlay.CreateOverlay()`.
+`PoolDebugOverlay.CreateOverlay()`. The overlay is a page of the shared DebugKit window and requires
+`com.wagenheimer.debugkit` (`https://github.com/wagenheimer/UnityDebugKit.git#v1.0.0`); without it the component compiles and does nothing.
 
 #### Hiding every Wagenheimer debug overlay at once
 
@@ -171,7 +172,7 @@ For screenshots, trailers or store captures, **Tools ▸ Wagenheimer ▸ Debug O
 every Wagenheimer overlay together (POOLS, console, RATE, SOCIAL, TRACK, ADS, BUILD, IAP):
 
 - **Hide All Debug Overlays**: hides them in Play Mode right away (PlayerPrefs key `Wagenheimer.DebugOverlays.Hidden` = 1);
-  untick it and they come back. Game code can do the same with `DebugOverlayGate.SetHidden(true)`, also in a development build.
+  untick it and they come back. Game code can do the same with `Wagenheimer.DebugKit.DebugKit.SetHidden(true)`, also in a development build.
 - **Strip From Builds (current platform)**: adds the `WAGENHEIMER_NO_DEBUG_OVERLAYS` scripting define, so no overlay is created
   at all, in the Editor or in builds.
 

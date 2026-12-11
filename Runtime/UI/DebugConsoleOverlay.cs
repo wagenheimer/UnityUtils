@@ -1,46 +1,46 @@
 using System;
+using UnityEngine;
+#if WAGENHEIMER_DEBUGKIT
 using System.Collections.Generic;
 using System.Text;
-using UnityEngine;
 using UnityEngine.UIElements;
+using Wagenheimer.DebugKit;
+#endif
 
 namespace Wagenheimer.UnityUtils
 {
+#if WAGENHEIMER_DEBUGKIT
     /// <summary>
-    /// In-game UI Toolkit debug console that captures everything logged through Unity's debug logging
+    /// In-game debug console that captures everything logged through Unity's debug logging
     /// (<see cref="Debug.Log"/>/<see cref="Debug.LogWarning"/>/<see cref="Debug.LogError"/>/exceptions) and
-    /// shows it in a filterable, scrollable, collapsible panel. It is generic and reusable by any project
-    /// that references UnityUtils: it auto-initializes in the Editor and Development Builds, ships its own
-    /// PanelSettings/theme (so it renders in player builds), and can also be added manually to a scene.
-    /// Toggle with the hotkey, the floating pill, or <see cref="SetOpen"/>.
+    /// shows it as a filterable, collapsible list in the shared DebugKit window. It auto-initializes in the
+    /// Editor and Development Builds, and can also be added manually to a scene. Logs are captured from
+    /// startup, whether or not the page is open. Toggle with the hotkey or the DEBUG button.
     /// </summary>
     [AddComponentMenu("Wagenheimer/Unity Utils/Debug Console Overlay")]
     [DisallowMultipleComponent]
-    public class DebugConsoleOverlay : MonoBehaviour
+    public class DebugConsoleOverlay : DebugModule
     {
         #region Settings
-
-        [Tooltip("Hot key to toggle the console in game.")]
-        public KeyCode toggleKey = KeyCode.F9;
-
-        [Tooltip("Whether to draw a small floating 'CONSOLE' button on screen.")]
-        public bool showFloatingButton = true;
-
-        [Tooltip("Allow the console to run in non-development / release builds. Strongly recommended FALSE for production.")]
-        public bool enableInReleaseBuilds = false;
-
-        [Tooltip("Optional custom PanelSettings. If null, a project-wide override or the packaged settings/theme are used.")]
-        public PanelSettings customPanelSettings;
 
         [Tooltip("Maximum number of log entries kept in memory (oldest are dropped).")]
         public int maxEntries = 500;
 
-        [Header("Scale (mobile-friendly)")]
-        [Range(1f, 3f)] public float mobileDefaultScale = 1.75f;
-        [Range(0.75f, 3f)] public float desktopDefaultScale = 1f;
-
         [Tooltip("When on, new entries scroll the view to the bottom automatically.")]
         public bool tail = true;
+
+        public DebugConsoleOverlay()
+        {
+            toggleKey = KeyCode.F9;
+        }
+
+        public override string Title => "Console";
+        public override string Hint => "Unity logs, warnings and errors";
+        public override int Order => 10;
+        public override float PreferredWidth => 620f;
+        public override float RefreshInterval => 0.2f;
+        public override string Badge => _errorCount > 0 ? $"{_errorCount}!" : _warnCount > 0 ? $"{_warnCount}" : null;
+        public override Color BadgeColor => _errorCount > 0 ? DebugUi.Red : DebugUi.Amber;
 
         #endregion
 
@@ -54,46 +54,14 @@ namespace Wagenheimer.UnityUtils
             public DateTime Time;
         }
 
-        private const float ZoomMin = 0.75f;
-        private const float ZoomMax = 3f;
-        private const float ZoomStep = 0.25f;
-        private const float RefreshInterval = 0.2f;
-        private const string ZoomPrefsKey = "DebugConsoleOverlay.Zoom";
-        private static readonly Vector2Int BaseReferenceResolution = new Vector2Int(1920, 1080);
-
         private readonly List<LogEntry> _entries = new List<LogEntry>();
 
-        private UIDocument _uiDocument;
-        private VisualElement _root;
-        private VisualElement _window;
-        private VisualElement _pill;
-        private Label _pillCounts;
-        private ScrollView _scroll;
         private VisualElement _list;
         private Label _countsLabel;
-        private Label _zoomLabel;
 
-        private bool _isOpen;
+        private int _logCount, _warnCount, _errorCount;
         private bool _dirty;
-        private float _lastRefreshTime;
-        private float _zoom = 1f;
         private bool _showLog = true, _showWarn = true, _showError = true;
-        private bool _isDragging;
-        private bool _isMaximized;
-        private Vector2 _dragStartPointer;
-        private Vector2 _dragStartWindowPos;
-        private bool _pillDragging, _pillDragged;
-        private Vector2 _pillDragStartPointer, _pillDragStartPos;
-        private StyleLength _restoreLeft, _restoreRight, _restoreTop, _restoreBottom, _restoreWidth, _restoreHeight, _restoreMaxHeight;
-
-        private static readonly Color Accent = new Color(0.35f, 0.80f, 0.95f);
-        private static readonly Color TextMuted = new Color(0.65f, 0.68f, 0.75f);
-        private static readonly Color Surface = new Color(0.07f, 0.08f, 0.11f, 0.97f);
-        private static readonly Color SurfaceHeader = new Color(0.11f, 0.12f, 0.16f);
-        private static readonly Color Border = new Color(0.22f, 0.23f, 0.28f);
-        private static readonly Color LogColor = new Color(0.80f, 0.83f, 0.88f);
-        private static readonly Color WarnColor = new Color(0.95f, 0.72f, 0.20f);
-        private static readonly Color ErrorColor = new Color(0.95f, 0.32f, 0.30f);
 
         #endregion
 
@@ -102,75 +70,22 @@ namespace Wagenheimer.UnityUtils
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoInitialize()
         {
-            if (DebugOverlayGate.IsStripped) return;
+            if (DebugKit.DebugKit.IsStripped) return;
             if (!Debug.isDebugBuild && !Application.isEditor) return;
-#if UNITY_2023_1_OR_NEWER
-            if (FindAnyObjectByType<DebugConsoleOverlay>() == null)
-#else
-            if (FindObjectOfType<DebugConsoleOverlay>() == null)
-#endif
-            {
-                var go = new GameObject("DebugConsoleOverlay");
-                go.AddComponent<DebugConsoleOverlay>();
-            }
+            CreateOverlay();
         }
 
-        private void Awake()
+        protected override void Awake()
         {
-            if (DebugOverlayGate.IsStripped)
-            {
-                Destroy(this);
-                return;
-            }
+            base.Awake();
+            if (!enabled) return;
 
-            if (!Debug.isDebugBuild && !Application.isEditor && !enableInReleaseBuilds)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            DontDestroyOnLoad(gameObject);
             Application.logMessageReceived += HandleLog;
-            InitializeUI();
         }
 
         private void OnDestroy()
         {
             Application.logMessageReceived -= HandleLog;
-        }
-
-        // Set by the shared Wagenheimer switch (DebugOverlayGate), on top of this overlay's own settings.
-        private bool _hiddenByGate;
-
-        /// <summary>
-        /// Applies the shared "hide every Wagenheimer debug overlay" switch. Returns true while hidden.
-        /// </summary>
-        private bool ApplyGlobalVisibility()
-        {
-            bool hidden = DebugOverlayGate.IsHidden;
-            if (_root != null && hidden != _hiddenByGate)
-            {
-                _hiddenByGate = hidden;
-                _root.style.display = hidden ? DisplayStyle.None : DisplayStyle.Flex;
-            }
-
-            return hidden;
-        }
-
-        private void Update()
-        {
-            if (ApplyGlobalVisibility())
-                return;
-
-#if ENABLE_LEGACY_INPUT_MANAGER // legacy Input throws when only the new Input System is on
-            if (Input.GetKeyDown(toggleKey)) SetOpen(!_isOpen);
-#endif
-
-            if (_isOpen && _dirty && Time.unscaledTime - _lastRefreshTime >= RefreshInterval)
-            {
-                _lastRefreshTime = Time.unscaledTime;
-                RebuildList();
-            }
         }
 
         #endregion
@@ -179,386 +94,114 @@ namespace Wagenheimer.UnityUtils
 
         private void HandleLog(string condition, string stackTrace, LogType type)
         {
-            if (_entries.Count >= Mathf.Max(1, maxEntries)) _entries.RemoveAt(0);
+            while (_entries.Count >= Mathf.Max(1, maxEntries))
+            {
+                Count(_entries[0].Level, -1);
+                _entries.RemoveAt(0);
+            }
+
             _entries.Add(new LogEntry { Level = type, Message = condition, Stack = stackTrace, Time = DateTime.Now });
+            Count(type, 1);
             _dirty = true;
-            RefreshCounts();
+        }
+
+        private void Count(LogType level, int delta)
+        {
+            switch (level)
+            {
+                case LogType.Log: _logCount += delta; break;
+                case LogType.Warning: _warnCount += delta; break;
+                default: _errorCount += delta; break; // Error, Assert, Exception
+            }
         }
 
         private bool PassesFilter(LogType level) => level switch
         {
             LogType.Log => _showLog,
             LogType.Warning => _showWarn,
-            _ => _showError // Error, Assert, Exception
+            _ => _showError
         };
 
         private static Color ColorFor(LogType level) => level switch
         {
-            LogType.Log => LogColor,
-            LogType.Warning => WarnColor,
-            _ => ErrorColor
+            LogType.Log => DebugUi.Text,
+            LogType.Warning => DebugUi.Amber,
+            _ => DebugUi.Red
         };
 
         #endregion
 
-        #region UI Toolkit
+        #region Content
 
-        private void InitializeUI()
+        protected override void BuildContent(VisualElement content)
         {
-            _uiDocument = gameObject.GetComponent<UIDocument>();
-            if (_uiDocument == null) _uiDocument = gameObject.AddComponent<UIDocument>();
+            // Column-reverse puts the toolbar on top while drawing it above the list when it sticks.
+            content.style.flexDirection = FlexDirection.ColumnReverse;
+            _list = DebugUi.LogBox(content);
 
-            EnsurePanelSettings();
-            _uiDocument.panelSettings = Instantiate(_uiDocument.panelSettings); // clone: zoom never mutates the shared asset
-            _zoom = LoadZoom();
-            ApplyZoom();
-
-            _root = _uiDocument.rootVisualElement;
-            _root.Clear();
-            _root.pickingMode = PickingMode.Ignore;
-
-            BuildPill();
-            BuildWindow();
-            RefreshCounts();
-            SetOpen(false);
+            var toolbar = new VisualElement();
+            toolbar.style.backgroundColor = DebugUi.WindowColor;
+            toolbar.style.paddingBottom = 4;
+            content.Add(toolbar);
+            BuildToolbar(toolbar);
+            KeepOnTop(content, toolbar);
         }
 
-        private void EnsurePanelSettings()
+        private void BuildToolbar(VisualElement toolbar)
         {
-            if (_uiDocument.panelSettings != null) return;
+            _countsLabel = DebugUi.Label(toolbar, string.Empty, 10.5f, DebugUi.Muted);
 
-            if (customPanelSettings != null)
+            var row = DebugUi.ButtonRow(toolbar);
+            AddToggle(row, "Log", DebugUi.Text, () => _showLog, on => _showLog = on);
+            AddToggle(row, "Warning", DebugUi.Amber, () => _showWarn, on => _showWarn = on);
+            AddToggle(row, "Error", DebugUi.Red, () => _showError, on => _showError = on);
+
+            row.Add(new VisualElement { style = { flexGrow = 1 } });
+
+            AddToggle(row, "Tail", DebugUi.Cyan, () => tail, on => tail = on).tooltip =
+                "Scroll to the end on every new log.";
+            DebugUi.Button(row, "Clear", Clear, DebugButtonStyle.Mini);
+            DebugUi.Button(row, "Copy", CopyAll, DebugButtonStyle.Mini);
+        }
+
+        // Independent on/off chip (DebugUi.Filters only offers exclusive choices).
+        private Button AddToggle(VisualElement row, string text, Color color, Func<bool> get, Action<bool> set)
+        {
+            Button button = null;
+
+            void Paint()
             {
-                _uiDocument.panelSettings = customPanelSettings;
-                return;
+                var on = get();
+                button.style.color = on ? color : DebugUi.Muted;
+                button.style.backgroundColor = on ? new Color(color.r, color.g, color.b, 0.22f) : DebugUi.CardColor;
             }
 
-            // Optional project-wide override (any project can drop its own under Resources/Wagenheimer/).
-            var project = Resources.Load<PanelSettings>("Wagenheimer/DebugPanelSettings");
-            if (project != null)
+            button = DebugUi.Button(row, text, () =>
             {
-                _uiDocument.panelSettings = project;
-                return;
-            }
-
-            var ps = ScriptableObject.CreateInstance<PanelSettings>();
-            ps.name = "DebugConsolePanelSettings";
-            ps.sortingOrder = 9996;
-            ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            ps.referenceResolution = BaseReferenceResolution;
-            ps.match = 0.5f;
-            // Player builds have no ThemeStyleSheet loaded, so a runtime-created panel renders nothing
-            // without one; ship a theme under Resources and load it here.
-            ps.themeStyleSheet = Resources.Load<ThemeStyleSheet>("Wagenheimer/UnityUtilsDebugTheme");
-            if (ps.themeStyleSheet == null)
-            {
-                var themes = Resources.FindObjectsOfTypeAll<ThemeStyleSheet>();
-                if (themes != null && themes.Length > 0) ps.themeStyleSheet = themes[0];
-            }
-            _uiDocument.panelSettings = ps;
+                set(!get());
+                Paint();
+                RebuildList();
+            }, DebugButtonStyle.Mini);
+            Paint();
+            return button;
         }
 
-        private float LoadZoom()
+        // The window has one shared scroll view: keep the toolbar visible while it scrolls.
+        private static void KeepOnTop(VisualElement content, VisualElement toolbar)
         {
-            var fallback = Application.isMobilePlatform ? mobileDefaultScale : desktopDefaultScale;
-            return Mathf.Clamp(PlayerPrefs.GetFloat(ZoomPrefsKey, fallback), ZoomMin, ZoomMax);
+            var scroll = content.GetFirstAncestorOfType<ScrollView>();
+            if (scroll == null) return;
+
+            scroll.verticalScroller.valueChanged += value =>
+                toolbar.style.translate = new Translate(0, Mathf.Max(0, value));
         }
 
-        private void SetZoom(float value)
+        protected override void OnOpened() => _dirty = true;
+
+        protected override void RefreshContent()
         {
-            _zoom = Mathf.Clamp(Mathf.Round(value / ZoomStep) * ZoomStep, ZoomMin, ZoomMax);
-            PlayerPrefs.SetFloat(ZoomPrefsKey, _zoom);
-            PlayerPrefs.Save();
-            ApplyZoom();
-        }
-
-        private void ApplyZoom()
-        {
-            if (_uiDocument.panelSettings != null)
-            {
-                _uiDocument.panelSettings.referenceResolution = new Vector2Int(
-                    Mathf.RoundToInt(BaseReferenceResolution.x / _zoom),
-                    Mathf.RoundToInt(BaseReferenceResolution.y / _zoom));
-            }
-            if (_zoomLabel != null) _zoomLabel.text = $"{_zoom:0.##}x";
-        }
-
-        private void BuildPill()
-        {
-            _pill = new VisualElement();
-            _pill.pickingMode = PickingMode.Position;
-            var st = _pill.style;
-            st.position = Position.Absolute;
-            st.right = 18;
-            st.bottom = 18;
-            st.height = 34;
-            st.flexDirection = FlexDirection.Row;
-            st.alignItems = Align.Center;
-            st.paddingLeft = st.paddingRight = 12;
-            st.backgroundColor = new Color(0.12f, 0.12f, 0.15f, 0.94f);
-            SetBorder(st, Accent, 0.8f);
-            st.borderTopLeftRadius = st.borderTopRightRadius = st.borderBottomLeftRadius = st.borderBottomRightRadius = 17;
-
-            var dot = new VisualElement();
-            dot.style.width = 8;
-            dot.style.height = 8;
-            dot.style.marginRight = 6;
-            dot.style.borderTopLeftRadius = dot.style.borderTopRightRadius = dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = 4;
-            dot.style.backgroundColor = Accent;
-            _pill.Add(dot);
-
-            var label = new Label("CONSOLE");
-            label.style.color = Color.white;
-            label.style.fontSize = 11.5f;
-            label.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _pill.Add(label);
-
-            _pillCounts = new Label("");
-            _pillCounts.style.color = WarnColor;
-            _pillCounts.style.fontSize = 10f;
-            _pillCounts.style.marginLeft = 6;
-            _pill.Add(_pillCounts);
-
-            _pill.RegisterCallback<PointerDownEvent>(evt =>
-            {
-                if (evt.button != 0) return;
-                _pillDragging = true;
-                _pillDragged = false;
-                _pillDragStartPointer = (Vector2)evt.position;
-                _pillDragStartPos = new Vector2(_pill.resolvedStyle.left, _pill.resolvedStyle.top);
-                _pill.CapturePointer(evt.pointerId);
-                evt.StopPropagation();
-            });
-            _pill.RegisterCallback<PointerMoveEvent>(evt =>
-            {
-                if (!_pillDragging) return;
-                var delta = (Vector2)evt.position - _pillDragStartPointer;
-                if (delta.sqrMagnitude > 16f) _pillDragged = true;
-                if (_pillDragged)
-                {
-                    _pill.style.right = StyleKeyword.Auto;
-                    _pill.style.bottom = StyleKeyword.Auto;
-                    _pill.style.left = Mathf.Max(0, _pillDragStartPos.x + delta.x);
-                    _pill.style.top = Mathf.Max(0, _pillDragStartPos.y + delta.y);
-                }
-                evt.StopPropagation();
-            });
-            _pill.RegisterCallback<PointerUpEvent>(evt =>
-            {
-                if (!_pillDragging) return;
-                _pillDragging = false;
-                _pill.ReleasePointer(evt.pointerId);
-                evt.StopPropagation();
-                if (!_pillDragged) SetOpen(true);
-            });
-            _root.Add(_pill);
-        }
-
-        private void BuildWindow()
-        {
-            _window = new VisualElement();
-            _window.name = "DebugConsoleWindow";
-            _window.pickingMode = PickingMode.Position;
-            var st = _window.style;
-            st.position = Position.Absolute;
-            st.left = 24;
-            st.bottom = 24;
-            st.width = 620;
-            st.maxWidth = new StyleLength(new Length(96, LengthUnit.Percent));
-            st.maxHeight = new StyleLength(new Length(86, LengthUnit.Percent));
-            st.height = new StyleLength(new Length(60, LengthUnit.Percent));
-            st.backgroundColor = Surface;
-            SetBorder(st, Border, 1f);
-            st.borderTopLeftRadius = st.borderTopRightRadius = st.borderBottomLeftRadius = st.borderBottomRightRadius = 10;
-            st.overflow = Overflow.Hidden;
-
-            _window.Add(BuildHeader());
-            _window.Add(BuildFilterBar());
-
-            _scroll = new ScrollView(ScrollViewMode.Vertical);
-            _scroll.style.flexGrow = 1;
-            _scroll.style.paddingLeft = _scroll.style.paddingRight = 8;
-            _scroll.style.paddingTop = 6;
-            _scroll.style.paddingBottom = 8;
-            _list = new VisualElement();
-            _scroll.Add(_list);
-            _window.Add(_scroll);
-
-            _root.Add(_window);
-        }
-
-        private VisualElement BuildHeader()
-        {
-            var header = new VisualElement();
-            var hst = header.style;
-            hst.flexDirection = FlexDirection.Row;
-            hst.alignItems = Align.Center;
-            hst.justifyContent = Justify.SpaceBetween;
-            hst.height = 36;
-            hst.paddingLeft = 12;
-            hst.paddingRight = 6;
-            hst.backgroundColor = SurfaceHeader;
-            hst.borderBottomWidth = 1;
-            hst.borderBottomColor = Border;
-
-            var titleRow = new VisualElement();
-            titleRow.style.flexDirection = FlexDirection.Row;
-            titleRow.style.alignItems = Align.Center;
-            var title = new Label("Debug Console");
-            title.style.fontSize = 13;
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = Accent;
-            titleRow.Add(title);
-            _countsLabel = new Label("");
-            _countsLabel.style.fontSize = 10;
-            _countsLabel.style.color = TextMuted;
-            _countsLabel.style.marginLeft = 8;
-            titleRow.Add(_countsLabel);
-            header.Add(titleRow);
-
-            var ctrlRow = new VisualElement();
-            ctrlRow.style.flexDirection = FlexDirection.Row;
-            ctrlRow.style.alignItems = Align.Center;
-
-            var clearBtn = MiniButton("Clear", Clear);
-            clearBtn.style.width = 46;
-            ctrlRow.Add(clearBtn);
-
-            var copyBtn = MiniButton("Copy", CopyAll);
-            copyBtn.style.width = 44;
-            ctrlRow.Add(copyBtn);
-
-            ctrlRow.Add(MiniButton("A-", () => SetZoom(_zoom - ZoomStep)));
-            _zoomLabel = new Label($"{_zoom:0.##}x");
-            _zoomLabel.style.fontSize = 10;
-            _zoomLabel.style.color = TextMuted;
-            _zoomLabel.style.minWidth = 30;
-            _zoomLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            ctrlRow.Add(_zoomLabel);
-            ctrlRow.Add(MiniButton("A+", () => SetZoom(_zoom + ZoomStep)));
-
-            var maxBtn = MiniButton("[ ]", ToggleMaximize);
-            maxBtn.tooltip = "Maximizar/restaurar.";
-            ctrlRow.Add(maxBtn);
-
-            var closeBtn = MiniButton("X", () => SetOpen(false));
-            closeBtn.tooltip = "Close.";
-            ctrlRow.Add(closeBtn);
-
-            header.Add(ctrlRow);
-
-            header.RegisterCallback<PointerDownEvent>(evt =>
-            {
-                if (evt.button != 0 || _isMaximized) return;
-                _isDragging = true;
-                _dragStartPointer = (Vector2)evt.position;
-                _dragStartWindowPos = new Vector2(_window.resolvedStyle.left, _window.resolvedStyle.top);
-                header.CapturePointer(evt.pointerId);
-                evt.StopPropagation();
-            });
-            header.RegisterCallback<PointerMoveEvent>(evt =>
-            {
-                if (!_isDragging || _isMaximized) return;
-                var delta = (Vector2)evt.position - _dragStartPointer;
-                _window.style.left = Mathf.Max(0, _dragStartWindowPos.x + delta.x);
-                _window.style.top = Mathf.Max(0, _dragStartWindowPos.y + delta.y);
-                evt.StopPropagation();
-            });
-            header.RegisterCallback<PointerUpEvent>(evt =>
-            {
-                if (!_isDragging) return;
-                _isDragging = false;
-                header.ReleasePointer(evt.pointerId);
-                evt.StopPropagation();
-            });
-
-            return header;
-        }
-
-        private VisualElement BuildFilterBar()
-        {
-            var bar = new VisualElement();
-            bar.style.flexDirection = FlexDirection.Row;
-            bar.style.alignItems = Align.Center;
-            bar.style.paddingLeft = 10;
-            bar.style.paddingTop = bar.style.paddingBottom = 5;
-            bar.style.backgroundColor = new Color(0.09f, 0.10f, 0.13f);
-            bar.style.borderBottomWidth = 1;
-            bar.style.borderBottomColor = Border;
-
-            bar.Add(FilterChip("Log", LogColor, _showLog, () => { _showLog = !_showLog; RebuildList(); }));
-            bar.Add(FilterChip("Warning", WarnColor, _showWarn, () => { _showWarn = !_showWarn; RebuildList(); }));
-            bar.Add(FilterChip("Error", ErrorColor, _showError, () => { _showError = !_showError; RebuildList(); }));
-
-            bar.Add(new VisualElement { style = { flexGrow = 1 } });
-
-            var tailToggle = FilterChip("Tail", Accent, tail, () => { tail = !tail; });
-            tailToggle.tooltip = "Rolar automaticamente para o fim a cada novo log.";
-            bar.Add(tailToggle);
-
-            return bar;
-        }
-
-        private static VisualElement FilterChip(string text, Color color, bool active, Action onClick)
-        {
-            var chip = new Button(onClick);
-            chip.text = text;
-            chip.style.fontSize = 10.5f;
-            chip.style.marginRight = 4;
-            chip.style.paddingLeft = chip.style.paddingRight = 8;
-            chip.style.paddingTop = chip.style.paddingBottom = 3;
-            chip.style.borderTopLeftRadius = chip.style.borderTopRightRadius = chip.style.borderBottomLeftRadius = chip.style.borderBottomRightRadius = 4;
-            chip.style.color = active ? color : TextMuted;
-            chip.style.backgroundColor = active ? new Color(color.r, color.g, color.b, 0.18f) : new Color(0.16f, 0.17f, 0.21f);
-            chip.style.unityFontStyleAndWeight = FontStyle.Bold;
-            return chip;
-        }
-
-        private Button MiniButton(string text, Action onClick)
-        {
-            var btn = new Button(onClick);
-            btn.text = text;
-            var st = btn.style;
-            st.height = 24;
-            st.minWidth = 24;
-            st.marginLeft = 3;
-            st.fontSize = 11;
-            st.unityFontStyleAndWeight = FontStyle.Bold;
-            st.backgroundColor = new Color(0.20f, 0.22f, 0.27f);
-            st.color = Color.white;
-            st.borderTopLeftRadius = st.borderTopRightRadius = st.borderBottomLeftRadius = st.borderBottomRightRadius = 5;
-            return btn;
-        }
-
-        private static void SetBorder(IStyle st, Color color, float width)
-        {
-            st.borderTopWidth = st.borderBottomWidth = st.borderLeftWidth = st.borderRightWidth = width;
-            st.borderTopColor = st.borderBottomColor = st.borderLeftColor = st.borderRightColor = color;
-        }
-
-        #endregion
-
-        #region Rendering
-
-        private void RefreshCounts()
-        {
-            int log = 0, warn = 0, err = 0;
-            for (int i = 0; i < _entries.Count; i++)
-            {
-                switch (_entries[i].Level)
-                {
-                    case LogType.Log: log++; break;
-                    case LogType.Warning: warn++; break;
-                    default: err++; break;
-                }
-            }
-
-            if (_countsLabel != null) _countsLabel.text = $"{log} log  {warn} warn  {err} err";
-            if (_pillCounts != null)
-            {
-                _pillCounts.text = err > 0 ? $"{err}!" : warn > 0 ? $"{warn}" : "";
-                _pillCounts.style.color = err > 0 ? ErrorColor : WarnColor;
-            }
+            _countsLabel.text = $"{_logCount} log  {_warnCount} warn  {_errorCount} err";
+            if (_dirty) RebuildList();
         }
 
         private void RebuildList()
@@ -568,41 +211,32 @@ namespace Wagenheimer.UnityUtils
 
             _list.Clear();
             VisualElement lastRow = null;
-            int shown = 0;
             for (int i = 0; i < _entries.Count; i++)
             {
                 var entry = _entries[i];
                 if (!PassesFilter(entry.Level)) continue;
                 lastRow = BuildRow(entry);
                 _list.Add(lastRow);
-                shown++;
             }
 
-            if (shown == 0)
+            if (lastRow == null)
             {
-                var empty = new Label("(no entries for the current filter)");
-                empty.style.color = TextMuted;
-                empty.style.fontSize = 10.5f;
-                empty.style.paddingTop = empty.style.paddingLeft = 6;
-                _list.Add(empty);
+                DebugUi.LogLine(_list, "(no entries for the current filter)", DebugUi.Muted);
                 return;
             }
 
-            if (tail && _scroll != null)
-            {
-                var row = lastRow;
-                _scroll.schedule.Execute(() => { if (row != null) _scroll.ScrollTo(row); });
-            }
+            if (!tail) return;
+
+            var scroll = _list.GetFirstAncestorOfType<ScrollView>();
+            var row = lastRow;
+            scroll?.schedule.Execute(() => { if (row.panel != null) scroll.ScrollTo(row); });
         }
 
-        private VisualElement BuildRow(LogEntry entry)
+        private static VisualElement BuildRow(LogEntry entry)
         {
             var row = new VisualElement();
-            row.pickingMode = PickingMode.Position;
-            row.style.flexDirection = FlexDirection.Column;
             row.style.marginBottom = 2;
             row.style.paddingLeft = 6;
-            row.style.paddingRight = 4;
             row.style.paddingTop = row.style.paddingBottom = 1;
             row.style.borderLeftWidth = 3;
             row.style.borderLeftColor = ColorFor(entry.Level);
@@ -610,35 +244,22 @@ namespace Wagenheimer.UnityUtils
             var head = new VisualElement();
             head.style.flexDirection = FlexDirection.Row;
             head.style.alignItems = Align.FlexStart;
-
-            var time = new Label(entry.Time.ToString("HH:mm:ss.fff"));
-            time.style.fontSize = 9;
-            time.style.color = TextMuted;
-            time.style.minWidth = 72;
-            head.Add(time);
-
-            var msg = new Label(entry.Message);
-            msg.style.fontSize = 10.5f;
-            msg.style.whiteSpace = WhiteSpace.Normal;
-            msg.style.color = ColorFor(entry.Level);
-            msg.style.flexGrow = 1;
-            head.Add(msg);
             row.Add(head);
 
-            if (!string.IsNullOrEmpty(entry.Stack))
-            {
-                var stack = new Label(entry.Stack.Trim());
-                stack.style.fontSize = 9;
-                stack.style.color = TextMuted;
-                stack.style.whiteSpace = WhiteSpace.Normal;
-                stack.style.marginTop = 2;
-                stack.style.display = DisplayStyle.None;
-                row.Add(stack);
-                row.tooltip = "Clique para ver/ocultar o stack trace.";
-                row.RegisterCallback<ClickEvent>(_ =>
-                    stack.style.display = stack.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None);
-            }
+            DebugUi.Label(head, entry.Time.ToString("HH:mm:ss.fff"), 9, DebugUi.Muted).style.minWidth = 72;
 
+            var message = DebugUi.Label(head, entry.Message, 10.5f, ColorFor(entry.Level));
+            message.style.flexGrow = 1;
+            message.style.flexShrink = 1;
+
+            if (string.IsNullOrEmpty(entry.Stack)) return row;
+
+            var stack = DebugUi.Label(row, entry.Stack.Trim(), 9, DebugUi.Muted);
+            stack.style.marginTop = 2;
+            stack.style.display = DisplayStyle.None;
+            row.tooltip = "Click to show/hide the stack trace.";
+            row.RegisterCallback<ClickEvent>(_ =>
+                stack.style.display = stack.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None);
             return row;
         }
 
@@ -649,8 +270,8 @@ namespace Wagenheimer.UnityUtils
         private void Clear()
         {
             _entries.Clear();
-            _dirty = true;
-            RefreshCounts();
+            _logCount = _warnCount = _errorCount = 0;
+            RefreshContent();
             RebuildList();
         }
 
@@ -664,36 +285,6 @@ namespace Wagenheimer.UnityUtils
                 sb.Append('[').Append(e.Time.ToString("HH:mm:ss.fff")).Append("] ").Append(e.Level).Append(": ").AppendLine(e.Message);
             }
             try { GUIUtility.systemCopyBuffer = sb.ToString(); } catch { /* platform without clipboard */ }
-        }
-
-        public void SetOpen(bool open)
-        {
-            _isOpen = open;
-            if (_window != null) _window.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
-            if (_pill != null) _pill.style.display = (showFloatingButton && !open) ? DisplayStyle.Flex : DisplayStyle.None;
-            if (open)
-            {
-                _lastRefreshTime = -1f;
-                RebuildList();
-            }
-        }
-
-        private void ToggleMaximize()
-        {
-            _isMaximized = !_isMaximized;
-            var st = _window.style;
-            if (_isMaximized)
-            {
-                _restoreLeft = st.left; _restoreRight = st.right; _restoreTop = st.top; _restoreBottom = st.bottom;
-                _restoreWidth = st.width; _restoreHeight = st.height; _restoreMaxHeight = st.maxHeight;
-                st.left = 0; st.right = 0; st.top = 0; st.bottom = 0;
-                st.width = new StyleLength(new Length(100, LengthUnit.Percent));
-                st.height = new StyleLength(new Length(100, LengthUnit.Percent));
-                st.maxHeight = new StyleLength(new Length(100, LengthUnit.Percent));
-                return;
-            }
-            st.left = _restoreLeft; st.right = _restoreRight; st.top = _restoreTop; st.bottom = _restoreBottom;
-            st.width = _restoreWidth; st.height = _restoreHeight; st.maxHeight = _restoreMaxHeight;
         }
 
         /// <summary>Programmatically instantiates the console if one does not exist.</summary>
@@ -711,4 +302,22 @@ namespace Wagenheimer.UnityUtils
 
         #endregion
     }
+#else
+    /// <summary>
+    /// Placeholder used when com.wagenheimer.debugkit is not installed: it compiles and does nothing.
+    /// </summary>
+    [AddComponentMenu("Wagenheimer/Unity Utils/Debug Console Overlay")]
+    [DisallowMultipleComponent]
+    public class DebugConsoleOverlay : MonoBehaviour
+    {
+        public KeyCode toggleKey = KeyCode.F9;
+        public bool enableInReleaseBuilds;
+        public int maxEntries = 500;
+        public bool tail = true;
+
+        public void SetOpen(bool open) { }
+
+        public static DebugConsoleOverlay CreateOverlay() => null;
+    }
+#endif
 }

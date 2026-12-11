@@ -6,7 +6,8 @@
         "Unity.TextMeshPro",
         "UnityEngine.UI",
         "Unity.Purchasing.Codeless",
-        "Wagenheimer.PackageHub.Editor"
+        "Wagenheimer.PackageHub.Editor",
+        "Wagenheimer.DebugKit"
     ],
     "includePlatforms": [
         "Editor"
@@ -22,6 +23,11 @@
             "name": "com.unity.purchasing",
             "expression": "",
             "define": "WAGENHEIMER_UNITYUTILS_IAP"
+        },
+        {
+            "name": "com.wagenheimer.debugkit",
+            "expression": "1.0.0",
+            "define": "WAGENHEIMER_DEBUGKIT"
         }
     ],
     "noEngineReferences": false
