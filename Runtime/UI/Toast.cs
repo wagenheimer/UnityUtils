@@ -91,6 +91,12 @@ namespace Wagenheimer.UnityUtils
         private void Display(string message)
         {
             _label.text = message;
+
+            // Portrait screens are narrower than the 760 unit panel.
+            var panel = (RectTransform)_group.transform;
+            var available = ((RectTransform)transform).rect.width;
+            if (available > 0f)
+                panel.sizeDelta = new Vector2(Mathf.Min(760f, available - 48f), panel.sizeDelta.y);
             if (_running != null) StopCoroutine(_running);
             _running = StartCoroutine(Run());
         }

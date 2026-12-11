@@ -139,8 +139,10 @@ namespace Wagenheimer.UnityUtils.Pooling
             if (ApplyGlobalVisibility())
                 return;
 
+#if ENABLE_LEGACY_INPUT_MANAGER // legacy Input throws when only the new Input System is on
             if (Input.GetKeyDown(toggleKey))
                 SetOpen(!_isOpen);
+#endif
 
             if (!_isOpen)
             {
@@ -148,7 +150,7 @@ namespace Wagenheimer.UnityUtils.Pooling
                 return;
             }
 
-            if (Time.unscaledTime - _lastRefreshTime < Mathf.Max(0.05f, refreshInterval))
+            if (IsPointerHeld || Time.unscaledTime - _lastRefreshTime < Mathf.Max(0.05f, refreshInterval))
                 return;
 
             _lastRefreshTime = Time.unscaledTime;
@@ -172,11 +174,23 @@ namespace Wagenheimer.UnityUtils.Pooling
             _root = _uiDocument.rootVisualElement;
             _root.Clear();
             _root.pickingMode = PickingMode.Ignore;
+            TrackPointer(_root);
 
             BuildPill();
             BuildWindow();
             RefreshCounts();
             SetOpen(false);
+        }
+
+        // A periodic rebuild would destroy the button under the finger and swallow the tap.
+        private float _pointerDownAt = -1f;
+        private bool IsPointerHeld => _pointerDownAt >= 0f && Time.unscaledTime - _pointerDownAt < 5f;
+
+        private void TrackPointer(VisualElement root)
+        {
+            root.RegisterCallback<PointerDownEvent>(_ => _pointerDownAt = Time.unscaledTime, TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerUpEvent>(_ => _pointerDownAt = -1f, TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerCancelEvent>(_ => _pointerDownAt = -1f, TrickleDown.TrickleDown);
         }
 
         private void EnsurePanelSettings()
@@ -252,7 +266,7 @@ namespace Wagenheimer.UnityUtils.Pooling
             var st = _pill.style;
             st.position = Position.Absolute;
             st.right = 18;
-            st.bottom = 18;
+            st.bottom = 150; // 18 console, 62 rate, 106 social
             st.height = 34;
             st.flexDirection = FlexDirection.Row;
             st.alignItems = Align.Center;

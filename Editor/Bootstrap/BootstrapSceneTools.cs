@@ -120,6 +120,10 @@ namespace Wagenheimer.UnityUtils.Editor
                 return;
             }
 
+            if (!EditorUtility.DisplayDialog("Remove Persistent Prefabs",
+                    $"Remove the persistent prefab instances from '{scene.name}' and save the scene?", "Remove and Save", "Cancel"))
+                return;
+
             var removedAny = RemoveFromScene(scene, targetGuids);
             if (removedAny)
             {
@@ -153,6 +157,11 @@ namespace Wagenheimer.UnityUtils.Editor
 
             var scenePaths = CleanupAssetUtility.GetProjectScenePaths();
             var changedScenes = 0;
+
+            if (!EditorUtility.DisplayDialog("Remove Persistent Prefabs",
+                    $"Open {scenePaths.Length} project scene(s), remove the persistent prefab instances and save them?\nThis cannot be undone from the Editor.",
+                    "Remove and Save", "Cancel"))
+                return;
 
             try
             {
