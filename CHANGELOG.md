@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.51.0] - 2026-12-11
+
+### Added
+- show the debug overlay through the shared Debug Kit
+
 ## [1.50.3] - 2026-12-11
 
 ### Fixed
