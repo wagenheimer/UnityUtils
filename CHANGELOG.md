@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.50.3] - 2026-12-11
+
+### Fixed
+- pool pill covered the console pill, toast clipped in portrait, overlays and bootstrap removal issues
+
 ## [1.50.2] - 2026-12-10
 
 ### Fixed
