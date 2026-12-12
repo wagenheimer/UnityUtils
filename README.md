@@ -1,6 +1,6 @@
 # Unity Utils
 
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/wagenheimer)
 
 A collection of lightweight, high-productivity Unity Editor and runtime utilities designed to streamline game initialization, prevent multi-scene singleton conflicts, and optimize project cleanliness.
 
