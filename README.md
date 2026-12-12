@@ -1,5 +1,7 @@
 # Unity Utils
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/)
+
 A collection of lightweight, high-productivity Unity Editor and runtime utilities designed to streamline game initialization, prevent multi-scene singleton conflicts, and optimize project cleanliness.
 
 Includes a modern **UI Toolkit Dashboard**, an automated **Bootstrap Diagnostic Checker** with one-click fixes, a comprehensive **Project Cleanup Suite**, and **Android App Bundle** optimization utilities.
