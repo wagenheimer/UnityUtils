@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.52.2] - 2026-12-13
+
+### Changed
+- docs: point Buy Me a Coffee link to profile
+
 ## [1.52.1] - 2026-12-12
 
 ### Changed
