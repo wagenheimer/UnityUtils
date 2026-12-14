@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.53.1] - 2026-12-14
+
+### Changed
+- Adicionar criador de tier mobile de URP
+
 ## [1.53.0] - 2026-12-13
 
 ### Added
