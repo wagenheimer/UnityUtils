@@ -8,19 +8,19 @@ using UnityEngine.Rendering;
 namespace Wagenheimer.UnityUtils.Editor
 {
     /// <summary>
-    /// Cria (ou reaproveita) um tier de qualidade "Mobile" com o proprio Render Pipeline Asset.
+    /// Creates (or reuses) a "Mobile" quality tier with its own Render Pipeline Asset.
     ///
-    /// Por que existe: o erro mais comum em jogo que roda em PC e celular e' o celular pagar o
-    /// mesmo asset de pipeline do PC - HDR ligado, MSAA, render scale 1.0, mais luzes por objeto.
-    /// Um segundo asset, mais barato, e' o que a Unity recomenda (um URP asset por tier).
+    /// Why it exists: the most common mistake in a game that ships on PC and mobile is the phone
+    /// paying for the same pipeline asset as the PC - HDR on, MSAA, render scale 1.0, more lights
+    /// per object. A second, cheaper asset is what Unity recommends (one URP asset per tier).
     ///
-    /// O helper duplica o pipeline atual como "*_Mobile", desliga HDR e MSAA, baixa o render scale,
-    /// cria o nivel "Mobile" no QualitySettings e aponta Android/iPhone/tvOS para ele. E'
-    /// idempotente: rodar de novo so' reaplica os valores.
+    /// The helper duplicates the current pipeline as "*_Mobile", turns HDR and MSAA off, lowers
+    /// the render scale, creates the "Mobile" level in QualitySettings and points Android/iPhone/tvOS
+    /// to it. It is idempotent: running it again only re-applies the values.
     ///
-    /// ATENCAO: nao mexe em Depth/Opaque Texture. Se algum shader do projeto amostra
-    /// _CameraDepthTexture ou _CameraOpaqueTexture, desligar deixa o efeito preto/invisivel.
-    /// Procure antes: _CameraDepthTexture, _CameraOpaqueTexture, SampleSceneDepth, SampleSceneColor.
+    /// NOTE: it does not touch Depth/Opaque Texture. If a project shader samples
+    /// _CameraDepthTexture or _CameraOpaqueTexture, turning them off makes the effect black/invisible.
+    /// Search first: _CameraDepthTexture, _CameraOpaqueTexture, SampleSceneDepth, SampleSceneColor.
     ///
     /// Menu: Tools > Wagenheimer > Unity Utils > Optimization > Create Mobile URP Tier
     /// CLI:  unity command script eval --code "return MobileUrpTierBuilder.Build();"
@@ -37,19 +37,19 @@ namespace Wagenheimer.UnityUtils.Editor
         [MenuItem(MenuPath)]
         private static void BuildFromMenu() => Debug.Log("[MobileUrpTier] " + Build());
 
-        /// <summary>Idempotente: garante o asset, o nivel de qualidade e o vinculo por plataforma.</summary>
+        /// <summary>Idempotent: guarantees the asset, the quality level and the per-platform binding.</summary>
         public static string Build()
         {
             var current = GraphicsSettings.defaultRenderPipeline;
             if (current == null)
             {
-                return "ABORTADO: nao ha Render Pipeline Asset em Project Settings > Graphics. " +
-                       "Configure o Scriptable Render Pipeline Settings antes.";
+                return "ABORTED: there is no Render Pipeline Asset in Project Settings > Graphics. " +
+                       "Configure the Scriptable Render Pipeline Settings first.";
             }
 
             var sourcePath = AssetDatabase.GetAssetPath(current);
             if (string.IsNullOrEmpty(sourcePath))
-                return $"ABORTADO: o pipeline atual ({current.name}) nao e' um asset do projeto.";
+                return $"ABORTED: the current pipeline ({current.name}) is not an asset in the project.";
 
             var folder = System.IO.Path.GetDirectoryName(sourcePath)?.Replace('\\', '/') ?? "Assets";
             var baseName = System.IO.Path.GetFileNameWithoutExtension(sourcePath);
@@ -58,46 +58,62 @@ namespace Wagenheimer.UnityUtils.Editor
             if (AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(mobilePath) == null)
             {
                 if (!AssetDatabase.CopyAsset(sourcePath, mobilePath))
-                    return "ABORTADO: CopyAsset falhou para " + mobilePath;
+                    return "ABORTED: CopyAsset failed for " + mobilePath;
             }
 
             var mobile = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(mobilePath);
-            if (mobile == null) return "ABORTADO: nao consegui carregar " + mobilePath;
+            if (mobile == null) return "ABORTED: could not load " + mobilePath;
 
             var changes = new List<string>();
             var pipelineSettings = new SerializedObject(mobile);
 
-            Apply(pipelineSettings, "m_SupportsHDR", p => p.boolValue = false, "HDR off", changes);
+            Apply(pipelineSettings, "m_SupportsHDR", p =>
+            {
+                if (!p.boolValue) return false;
+                p.boolValue = false;
+                return true;
+            }, "HDR off", changes);
 
-            // No URP o campo guarda o NUMERO DE AMOSTRAS: 1 = Disabled, 2 = 2x, 4 = 4x, 8 = 8x.
-            // Escrever 0 gera "Requested MSAA samples count (0) is not viable. Changing to (1)"
-            // a cada render de camera (medido: 72.683 vezes em uma sessao).
-            Apply(pipelineSettings, "m_MSAA", p => p.intValue = 1, "MSAA off (1 = Disabled)", changes);
+            // In URP the field stores the SAMPLE COUNT: 1 = Disabled, 2 = 2x, 4 = 4x, 8 = 8x.
+            // Writing 0 logs "Requested MSAA samples count (0) is not viable. Changing to (1)"
+            // on every camera render (measured: 72,683 times in one session).
+            Apply(pipelineSettings, "m_MSAA", p =>
+            {
+                if (p.intValue == 1) return false;
+                p.intValue = 1;
+                return true;
+            }, "MSAA off (1 = Disabled)", changes);
 
-            Apply(pipelineSettings, "m_RenderScale", p => p.floatValue = MobileRenderScale,
-                $"renderScale {MobileRenderScale}", changes);
+            Apply(pipelineSettings, "m_RenderScale", p =>
+            {
+                if (Mathf.Approximately(p.floatValue, MobileRenderScale)) return false;
+                p.floatValue = MobileRenderScale;
+                return true;
+            }, $"renderScale {MobileRenderScale}", changes);
 
-            pipelineSettings.ApplyModifiedPropertiesWithoutUndo();
-            EditorUtility.SetDirty(mobile);
+            if (changes.Count > 0)
+            {
+                pipelineSettings.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(mobile);
+            }
 
             var qualityIndex = EnsureQualityLevel(mobilePath);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            return $"pipeline={mobilePath}, nivel='{MobileQualityName}' indice={qualityIndex}, " +
-                   $"mudancas=[{string.Join(", ", changes)}]";
+            return $"pipeline={mobilePath}, level='{MobileQualityName}' index={qualityIndex}, " +
+                   $"changes=[{string.Join(", ", changes)}]";
         }
 
-        /// <summary>Aplica o ajuste quando a propriedade existe (o asset pode nao ser URP).</summary>
+        /// <summary>Applies the change when the property exists (the asset may not be URP); records only real changes.</summary>
         private static void Apply(SerializedObject settings, string propertyName,
-            Action<SerializedProperty> set, string description, List<string> changes)
+            Func<SerializedProperty, bool> set, string description, List<string> changes)
         {
             var property = settings.FindProperty(propertyName);
             if (property == null) return;
 
-            set(property);
-            changes.Add(description);
+            if (set(property)) changes.Add(description);
         }
 
         private static int EnsureQualityLevel(string mobilePipelinePath)
@@ -107,12 +123,12 @@ namespace Wagenheimer.UnityUtils.Editor
                 .FirstOrDefault();
 
             if (qualityAsset == null)
-                throw new InvalidOperationException("QualitySettings.asset nao encontrado.");
+                throw new InvalidOperationException("QualitySettings.asset not found.");
 
             var settings = new SerializedObject(qualityAsset);
             var levels = settings.FindProperty("m_QualitySettings");
             if (levels == null || levels.arraySize == 0)
-                throw new InvalidOperationException("m_QualitySettings vazio.");
+                throw new InvalidOperationException("m_QualitySettings is empty.");
 
             var index = -1;
             for (var i = 0; i < levels.arraySize; i++)
@@ -127,10 +143,12 @@ namespace Wagenheimer.UnityUtils.Editor
 
             if (index < 0)
             {
-                var template = levels.GetArrayElementAtIndex(0);
+                var templateIndex = 0;
                 levels.arraySize += 1;
                 index = levels.arraySize - 1;
-                CopyVisibleInto(template, levels.GetArrayElementAtIndex(index));
+                // Re-fetch both elements after resizing: a SerializedProperty captured before the resize
+                // can be stale.
+                CopyVisibleInto(levels.GetArrayElementAtIndex(templateIndex), levels.GetArrayElementAtIndex(index));
             }
 
             var level = levels.GetArrayElementAtIndex(index);
@@ -145,7 +163,7 @@ namespace Wagenheimer.UnityUtils.Editor
                     AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(mobilePipelinePath);
             }
 
-            // Celular passa a usar o tier novo por padrao.
+            // Mobile platforms now default to the new tier.
             foreach (var platform in MobilePlatformKeys)
             {
                 var platformProperty = settings.FindProperty("m_PerPlatformDefaultQuality." + platform);
@@ -157,7 +175,7 @@ namespace Wagenheimer.UnityUtils.Editor
             return index;
         }
 
-        /// <summary>Copia os filhos diretos de um elemento de array (escalares e referencias).</summary>
+        /// <summary>Copies the direct children of an array element (scalars and references).</summary>
         private static void CopyVisibleInto(SerializedProperty source, SerializedProperty destination)
         {
             var cursor = source.Copy();

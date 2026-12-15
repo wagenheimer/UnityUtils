@@ -10,7 +10,7 @@ name: UnityUtils
 ## [1.53.0] - 2026-12-13
 
 ### Added
-- `MobileUrpTierBuilder`: duplica o Render Pipeline Asset atual como `*_Mobile`, desliga HDR e MSAA, baixa o render scale para 0.85, cria o nivel de qualidade "Mobile" e aponta Android/iPhone/tvOS para ele. Idempotente. Menu `Tools > Wagenheimer > Unity Utils > Optimization > Create Mobile URP Tier`. `m_MSAA` no URP e' o numero de amostras (1 = Disabled): escrever 0 gera aviso a cada render de camera.
+- `MobileUrpTierBuilder`: duplicates the current Render Pipeline Asset as `*_Mobile`, turns off HDR and MSAA, lowers the render scale to 0.85, creates the "Mobile" quality level and points Android/iPhone/tvOS to it. Idempotent. Menu `Tools > Wagenheimer > Unity Utils > Optimization > Create Mobile URP Tier`. In URP `m_MSAA` is the sample count (1 = Disabled): writing 0 logs a warning on every camera render.
 
 ## [1.52.2] - 2026-12-13
 
