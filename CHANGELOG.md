@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.53.2] - 2026-12-15
+
+### Fixed
+- make mobile URP tier setup idempotent and ship missing meta files
+
 ## [1.53.1] - 2026-12-14
 
 ### Changed
