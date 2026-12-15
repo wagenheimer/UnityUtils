@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.54.0] - 2026-12-15
+
+### Added
+- entry scene startup pattern (BootstrapEntry, BootstrapReady, checks, build guard, CLI, docs)
+
 ## [1.53.2] - 2026-12-15
 
 ### Fixed
