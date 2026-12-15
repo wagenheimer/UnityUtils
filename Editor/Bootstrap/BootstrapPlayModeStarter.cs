@@ -36,17 +36,21 @@ namespace Wagenheimer.UnityUtils.Editor
             if (settings == null || string.IsNullOrEmpty(settings.BootstrapSceneName))
                 return;
 
+            // With an entry scene, Play starts there (it loads the bootstrap, waits for the game, then the target scene).
+            var startName = string.IsNullOrEmpty(settings.EntrySceneName) ? settings.BootstrapSceneName : settings.EntrySceneName;
+
             // Only scenes of the build: this skips unsaved scenes and the Test Runner's temporary one.
             var openScene = SceneManager.GetActiveScene();
             if (openScene.buildIndex < 0 ||
-                string.Equals(openScene.name, settings.BootstrapSceneName, System.StringComparison.OrdinalIgnoreCase))
+                string.Equals(openScene.name, settings.BootstrapSceneName, System.StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(openScene.name, startName, System.StringComparison.OrdinalIgnoreCase))
                 return;
 
             foreach (var buildScene in EditorBuildSettings.scenes)
             {
                 var name = System.IO.Path.GetFileNameWithoutExtension(buildScene.path);
                 if (!buildScene.enabled ||
-                    !string.Equals(name, settings.BootstrapSceneName, System.StringComparison.OrdinalIgnoreCase))
+                    !string.Equals(name, startName, System.StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 if (openScene.isDirty)

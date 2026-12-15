@@ -65,6 +65,7 @@ namespace Wagenheimer.UnityUtils.Editor
 
             CheckBootstrapScene(report, status);
             CheckBuildSettings(report, status);
+            BootstrapEntryChecks.Run(report, status);
             CheckPersistentPrefabs(report, status);
             CheckSceneSync(report, status);
             BootstrapPersistenceChecks.Run(report, status, includeDeepSceneScan);

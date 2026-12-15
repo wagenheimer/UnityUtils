@@ -32,6 +32,12 @@ namespace Wagenheimer.UnityUtils
 
             var activeScene = SceneManager.GetActiveScene();
 
+            // The entry scene (build index 0) owns the whole startup: BootstrapEntry loads the bootstrap scene, waits for
+            // the game to be ready and then loads the first content scene. Nothing to do here.
+            if (!string.IsNullOrEmpty(settings.EntrySceneName) &&
+                string.Equals(activeScene.name, settings.EntrySceneName, System.StringComparison.OrdinalIgnoreCase))
+                return;
+
             // When launching directly from the bootstrap scene (in the Editor or standalone player),
             // automatically load the first non-bootstrap content scene additively so the game does
             // not remain stuck on an empty persistent-objects scene.
