@@ -175,6 +175,19 @@ namespace Wagenheimer.UnityUtils.Editor
 
         private static CleanupProgress _active;
 
+        /// <summary>
+        /// False when nobody can answer a dialog: batch mode, or a task an AI agent started through the Unity CLI.
+        /// Cleanup code must then never open a modal (it would hang the Editor). Instead it fails closed with a
+        /// message, for example when open scenes have unsaved changes.
+        /// </summary>
+        public static bool Interactive
+        {
+            get => _interactive && !SafeAreaMigrationCheck.Unattended;
+            set => _interactive = value;
+        }
+
+        private static bool _interactive = true;
+
         /// <summary>What the running task (async or blocking) is processing right now; used to attribute console messages.</summary>
         internal static string ActiveDetail => _active != null ? _active.Detail : string.Empty;
 
@@ -209,12 +222,24 @@ namespace Wagenheimer.UnityUtils.Editor
             _routine = new NestedRoutine(factory(_progress));
             _onFinished = onFinished;
 
-            StartBackgroundTask(_progress);
-            _progress.Changed += ReportBackgroundTask;
-
+            // A fix that edits scripts or the package manifest would otherwise recompile and reload the domain in
+            // the middle of the task: the routine, its later steps and every scan result in memory would be lost.
+            LockReload();
             EditorApplication.update += Tick;
-            TaskStarted?.Invoke(_progress);
-            _progress.Raise();
+
+            // From here Finish (driven by Tick) releases everything; a throwing listener must not stop the task.
+            try
+            {
+                StartBackgroundTask(_progress);
+                _progress.Changed += ReportBackgroundTask;
+                TaskStarted?.Invoke(_progress);
+                _progress.Raise();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[UnityUtils] A listener of '{title}' failed when it started: {ex}");
+            }
+
             return _progress;
         }
 
@@ -222,7 +247,15 @@ namespace Wagenheimer.UnityUtils.Editor
         /// Runs a task to the end before returning. The editor is busy meanwhile, but a modal progress bar
         /// with a Cancel button is shown and the task stays cancellable.
         /// </summary>
-        public static void RunBlocking(string title, Func<CleanupProgress, IEnumerator> factory)
+        public static void RunBlocking(string title, Func<CleanupProgress, IEnumerator> factory) =>
+            RunBlocking(title, factory, false);
+
+        /// <summary>
+        /// Runs a task to the end in this call. With <paramref name="asTask"/> it is reported like an async task
+        /// (<see cref="TaskStarted"/> / <see cref="TaskFinished"/>, exceptions mark it failed instead of escaping):
+        /// used by the batch-mode and agent entry points so their result lands in the saved state and report.
+        /// </summary>
+        public static void RunBlocking(string title, Func<CleanupProgress, IEnumerator> factory, bool asTask)
         {
             var progress = new CleanupProgress(title);
             Action show = () =>
@@ -232,35 +265,47 @@ namespace Wagenheimer.UnityUtils.Editor
                     progress.RequestCancel();
             };
 
-            progress.Changed += show;
             var previousActive = _active;
-            _active = progress;
-            ConsoleFindings.BeginCapture();
-            var routine = new NestedRoutine(factory(progress));
+            NestedRoutine routine = null;
+            LockReload();
 
             try
             {
+                progress.Changed += show;
+                _active = progress;
+                ConsoleFindings.BeginCapture();
+                if (asTask) TaskStarted?.Invoke(progress);
+                routine = new NestedRoutine(factory(progress));
                 while (routine.MoveNext())
                 {
                 }
+            }
+            catch (Exception ex) when (asTask)
+            {
+                progress.Failed = true;
+                Debug.LogError($"[UnityUtils] '{title}' failed: {ex}");
             }
             finally
             {
                 progress.Changed -= show;
                 Dispose(routine);
+                UnlockReload();
                 _active = previousActive;
                 ConsoleFindings.EndCapture();
                 EditorUtility.ClearProgressBar();
                 progress.IsFinished = true;
-                progress.WasCancelled = progress.CancelRequested;
+                progress.WasCancelled = progress.CancelRequested && !progress.Failed;
             }
+
+            if (asTask) TaskFinished?.Invoke(progress);
         }
+
 
         /// <summary>
         /// Lets a task yield another iterator (<c>yield return OtherRoutine()</c>) and run it to the end
         /// before continuing, like a coroutine call. Any other yielded value just ends the current frame.
         /// </summary>
-        private sealed class NestedRoutine : IEnumerator, IDisposable
+        internal sealed class NestedRoutine : IEnumerator, IDisposable
         {
             private readonly Stack<IEnumerator> _stack = new Stack<IEnumerator>();
 
@@ -362,30 +407,55 @@ namespace Wagenheimer.UnityUtils.Editor
             var progress = _progress;
             var onFinished = _onFinished;
 
-            EditorApplication.update -= Tick;
-            Dispose(_routine);
-            _routine = null;
-            _onFinished = null;
-            _progress = null;
-            _active = null;
-            ConsoleFindings.EndCapture();
-
-            progress.Changed -= ReportBackgroundTask;
-            progress.IsFinished = true;
-            progress.WasCancelled = progress.CancelRequested && !progress.Failed;
-            EndBackgroundTask(progress);
-            progress.Raise();
-
             try
             {
-                onFinished?.Invoke(progress);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[UnityUtils] Completion handler of '{progress.Title}' failed: {ex}");
-            }
+                EditorApplication.update -= Tick;
+                Dispose(_routine);
+                _routine = null;
+                _onFinished = null;
+                _progress = null;
+                _active = null;
+                ConsoleFindings.EndCapture();
 
-            TaskFinished?.Invoke(progress);
+                progress.Changed -= ReportBackgroundTask;
+                progress.IsFinished = true;
+                progress.WasCancelled = progress.CancelRequested && !progress.Failed;
+                EndBackgroundTask(progress);
+                progress.Raise();
+
+                try
+                {
+                    onFinished?.Invoke(progress);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[UnityUtils] Completion handler of '{progress.Title}' failed: {ex}");
+                }
+
+                TaskFinished?.Invoke(progress);
+            }
+            finally
+            {
+                // Last, and always: reports are written before a reload a fix asked for (scripts, packages) can
+                // happen, and a throwing listener can never leave script reloads locked.
+                UnlockReload();
+            }
+        }
+
+        private static int _reloadLocks;
+
+        private static void LockReload()
+        {
+            _reloadLocks++;
+            EditorApplication.LockReloadAssemblies();
+        }
+
+        // Unlocking lets a recompile that a fix requested (edited scripts, new packages) reload the domain now.
+        private static void UnlockReload()
+        {
+            if (_reloadLocks <= 0) return;
+            _reloadLocks--;
+            EditorApplication.UnlockReloadAssemblies();
         }
 
         private static void Dispose(IEnumerator routine)

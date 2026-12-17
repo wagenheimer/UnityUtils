@@ -224,9 +224,17 @@ namespace Wagenheimer.UnityUtils.Editor
             if (progress.CancelRequested || scan == null) { done(result); yield break; }
 
             var toTrash = scan.Findings.Where(f => f.CanAutoFix).ToList();
+
+            // Nobody can confirm: trashing assets is left to a person (they stay listed in the report).
+            if (!CleanupRunner.Interactive && toTrash.Count > 0)
+            {
+                Debug.LogWarning($"[UnityUtils] {toTrash.Count} ScriptableObject(s) without script were left in place: moving assets to the trash needs a person (run the fix from the Cleanup tab).");
+                toTrash.Clear();
+            }
+
             if (toTrash.Count == 0 && scan.NullPreloadedEntries == 0) { done(result); yield break; }
 
-            if (!Application.isBatchMode && toTrash.Count > 0 && !EditorUtility.DisplayDialog(
+            if (CleanupRunner.Interactive && toTrash.Count > 0 && !EditorUtility.DisplayDialog(
                     "Remove ScriptableObjects without script",
                     "These assets point to a class that no longer exists. They will be moved to the trash (you can restore them from there or from git):\n\n" +
                     string.Join("\n", toTrash.Take(15).Select(Describe)) +

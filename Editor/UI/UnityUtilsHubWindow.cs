@@ -231,7 +231,7 @@ namespace Wagenheimer.UnityUtils.Editor
                     _contentContainer.Add(new BootstrapCheckerView());
                     break;
                 case Tab.Cleanup:
-                    _contentContainer.Add(new CleanupSuiteView());
+                    _contentContainer.Add(CleanupSuiteView.Engine);
                     break;
                 case Tab.ThirdPartySlimmer:
                     _contentContainer.Add(new ThirdPartySlimmerView());

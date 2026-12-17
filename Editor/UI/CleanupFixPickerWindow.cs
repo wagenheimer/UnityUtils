@@ -16,7 +16,8 @@ namespace Wagenheimer.UnityUtils.Editor
         private Action<List<int>> _onApply;
         private Vector2 _scroll;
 
-        public static void Open(string title, IList<string> labels, Action<List<int>> onApply)
+        /// <param name="preselected">Which options start ticked (all when null): riskier fixes start unticked.</param>
+        public static void Open(string title, IList<string> labels, Action<List<int>> onApply, IList<bool> preselected = null)
         {
             var window = CreateInstance<CleanupFixPickerWindow>();
             window.titleContent = new GUIContent(title);
@@ -25,7 +26,7 @@ namespace Wagenheimer.UnityUtils.Editor
             for (var i = 0; i < labels.Count; i++)
             {
                 window._labels[i] = labels[i].TrimStart('-', ' ');
-                window._checked[i] = true;
+                window._checked[i] = preselected == null || (i < preselected.Count && preselected[i]);
             }
 
             window._onApply = onApply;

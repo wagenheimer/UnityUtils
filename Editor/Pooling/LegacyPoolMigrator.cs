@@ -407,7 +407,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 return result;
             }
 
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            if (!CleanupAssetUtility.SaveCurrentScenesIfNeeded())
             {
                 result.Cancelled = true;
                 return result;
@@ -808,7 +808,7 @@ namespace Wagenheimer.UnityUtils.Editor
                 return false;
             }
 
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            if (!CleanupAssetUtility.SaveCurrentScenesIfNeeded())
                 return false;
 
             try

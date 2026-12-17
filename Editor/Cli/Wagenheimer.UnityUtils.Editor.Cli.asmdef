@@ -1,0 +1,27 @@
+{
+    "name": "Wagenheimer.UnityUtils.Editor.Cli",
+    "rootNamespace": "Wagenheimer.UnityUtils.Editor.Cli",
+    "references": [
+        "Wagenheimer.UnityUtils.Editor",
+        "Unity.Pipeline.Attributes"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "WAGENHEIMER_UNITYUTILS_PIPELINE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.pipeline",
+            "expression": "1.0.0",
+            "define": "WAGENHEIMER_UNITYUTILS_PIPELINE"
+        }
+    ],
+    "noEngineReferences": false
+}

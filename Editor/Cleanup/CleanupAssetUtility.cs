@@ -105,7 +105,20 @@ namespace Wagenheimer.UnityUtils.Editor
         /// </summary>
         public static bool SaveCurrentScenesIfNeeded()
         {
-            return EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo();
+            if (CleanupRunner.Interactive)
+                return EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo();
+
+            // Nobody can answer the save prompt: never guess, stop before touching anything.
+            for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
+            {
+                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if (!scene.isDirty) continue;
+
+                Debug.LogError($"[Cleanup] Open scene '{scene.path}' has unsaved changes. Save or discard them, then run again (nothing was changed).");
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -227,6 +240,7 @@ namespace Wagenheimer.UnityUtils.Editor
     /// <summary>
     /// Represents an individual issue discovered during a diagnostic scan.
     /// </summary>
+    [Serializable]
     public struct CleanupIssueItem
     {
         public string AssetPath;
@@ -253,6 +267,7 @@ namespace Wagenheimer.UnityUtils.Editor
     /// <summary>
     /// Records a modification or repair applied to an asset.
     /// </summary>
+    [Serializable]
     public struct CleanupModificationRecord
     {
         public string AssetPath;

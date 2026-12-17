@@ -123,7 +123,25 @@ The dashboard opens on the last tab you used. A sidebar groups the modules:
   - Batch removal of lingering persistent prefabs across all other scenes.
 
 ### 2. Project Cleanup Suite
-- **Full Project Audit**: Executes all diagnostic scanners with a single click, providing live counters for audio duplicates, missing scripts, and TMP redundancies.
+- **Full Project Audit**: Executes all diagnostic scanners with a single click. The checks that open every scene and prefab
+  (duplicate AudioListeners, missing scripts, TextMesh Pro, unused IAP buttons) share **one pass**, so each scene is opened once.
+- **Grouped checks**: cards are grouped in collapsible sections (Problems Unity Reported, Scenes & Prefabs, Unity Upgrade,
+  Project Weight, Third-Party Packs, Source Code); each section title shows its issue count and clean sections start collapsed.
+- **Results survive**: scan and fix results are saved in `Library/UnityUtils/CleanupState.asset`, so switching tabs, a
+  domain reload or an Editor restart no longer loses them. Script reloads are held until a running task ends. A fix whose
+  scan data was lost scans that check again first instead of failing.
+- **Fix All Recommended**: one list with every fix; opt-in fixes (they move, delete or rewrite files) start unticked.
+- **Report for people and agents**: every scan and fix rewrites `Library/UnityUtils/CleanupReport.md` and `.json`
+  (diagnosis, affected assets, fix, last fix result, exact next commands). **Open Report** shows it.
+- **Legacy Safe Area → Unity Safe Area** (Unity 6.6+ / uGUI 2.6+): finds Notch Solution `SafePadding`, Lean `LeanSafeArea` and
+  `PinToSafeArea`, and switches the ones that map exactly to `UnityEngine.UI.SafeArea` (backed up to
+  `Library/UnityUtilsSafeAreaMigrationBackup` first). Anything that would not look the same stays as it is and is listed with
+  the reason: partial influence, flip padding, one-sided "Balanced", custom Lean ranges, a parent that does not fill the
+  screen, layout components, code or fields that use the old component, prefab overrides of it, or edges that Unity's Safe Area
+  would rotate differently in an orientation the game allows. When a project opens with old components, a dialog offers the
+  switch (once per session; "Don't ask" per project). Check the converted screens in the Device Simulator afterwards.
+- **Automation (AI agents, CI)**: see [docs/AI_CLEANUP.md](docs/AI_CLEANUP.md) — Unity CLI commands
+  (`unity command unityutils cleanup-scan`) and `-executeMethod` entry points, all without dialogs.
 - **Dedicated Cleaner Modules**: Individual cards with granular actions for active scenes, all scenes, or project prefabs.
 - **Unity Upgrade Warnings**: reads the warnings Unity prints when the project opens (from the Editor log) and fixes what it safely can:
   - ProjectSettings saved below the supported version (for example `AudioManager`, `DynamicsManager`) are re-saved.
@@ -209,6 +227,8 @@ All commands are grouped under **`Tools > Wagenheimer > Unity Utils`**:
 | **Debug Log > Open Debug Log...** | Opens the Debug Log tab. |
 | **Debug Log > Create Settings Asset** | Creates `Resources/Wagenheimer/AppLogSettings.asset` (log upload to the AppDeployHub Forge). |
 | **Cleanup > Open Project Cleanup...** | Opens the Project Cleanup Suite in the dashboard. |
+| **UI > Migrate to Unity Safe Area** | Switches old safe-area components to Unity's Safe Area (asks first; backs up scenes and prefabs). |
+| **UI > Check Safe Area (dry run)** | Lists what the migration would convert and what needs a manual change, without changing anything. |
 | **Third-Party > Open Third-Party Slimmer...** | Opens the Third-Party Asset Slimmer dashboard tab. |
 | **Optimization > Open Mobile Optimizer...** | Opens the Mobile Optimizer dashboard tab. |
 | **Optimization > Open Build Report...** | Opens the Build Report tab (last player build). |
