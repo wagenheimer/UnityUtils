@@ -2,6 +2,11 @@ name: UnityUtils
 
 # Changelog
 
+## [1.55.0] - 2026-12-17
+
+### Added
+- Unity Safe Area migration, persisted results, shared scene pass and agent automation
+
 ## [1.54.0] - 2026-12-15
 
 ### Added
